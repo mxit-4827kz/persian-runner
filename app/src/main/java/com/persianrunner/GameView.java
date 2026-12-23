@@ -9,6 +9,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.ArrayList;
+import java.util.Random;
 
 public final class GameView extends View implements Choreographer.FrameCallback {
 
@@ -16,6 +17,7 @@ public final class GameView extends View implements Choreographer.FrameCallback 
     private static final String KEY_BEST_SCORE = "best_score";
     private static final float MAX_DELTA_TIME = 0.05f;
     private static final float DESPAWN_Z = 1.20f;
+    private static final int MAX_ACTIVE_PARTICLES = 44;
 
     private final GameAssets assets;
     private final GameState state = new GameState();
@@ -24,11 +26,14 @@ public final class GameView extends View implements Choreographer.FrameCallback 
     private final BackgroundRenderer backgroundRenderer = new BackgroundRenderer();
     private final Hud hud;
     private final GameRenderer renderer;
+    private final Random random = new Random();
 
     private final GameObjectPool<Obstacle> obstaclePool;
     private final GameObjectPool<Coin> coinPool;
+    private final GameObjectPool<GameRenderer.Particle> particlePool;
     private final ArrayList<Obstacle> activeObstacles = new ArrayList<Obstacle>(24);
     private final ArrayList<Coin> activeCoins = new ArrayList<Coin>(36);
+    private final ArrayList<GameRenderer.Particle> activeParticles = new ArrayList<GameRenderer.Particle>(48);
 
     private SharedPreferences prefs;
     private int persistedBestScore;
@@ -73,6 +78,14 @@ public final class GameView extends View implements Choreographer.FrameCallback 
                         return new Coin();
                     }
                 }, 28, 48);
+
+        particlePool = new GameObjectPool<GameRenderer.Particle>(
+                new GameObjectPool.Factory<GameRenderer.Particle>() {
+                    @Override
+                    public GameRenderer.Particle create() {
+                        return new GameRenderer.Particle();
+                    }
+                }, 40, 48);
     }
 
     @Override
@@ -106,14 +119,23 @@ public final class GameView extends View implements Choreographer.FrameCallback 
     }
 
     private void updateGame(float dt) {
+        updateParticles(dt);
+
         if (state.mode == GameState.Mode.PLAYING) {
             state.updatePlaying(dt);
 
             float speedRatio = (state.speed - GameState.BASE_SPEED)
                     / (GameState.MAX_SPEED - GameState.BASE_SPEED);
+            player.update(dt, speedRatio);
+
             float footX = backgroundRenderer.projectLaneX(player.lanePos, GameState.PLAYER_Z);
             float footY = backgroundRenderer.projectY(GameState.PLAYER_Z);
-            player.update(dt, speedRatio, footX, footY);
+            if (player.emitFootDust) {
+                spawnDust(footX, footY, player.isSliding ? 2 : 1);
+            }
+            if (player.justLanded) {
+                spawnDust(footX, footY, 4);
+            }
 
             obstacleFactory.update(dt, state, obstaclePool, coinPool, activeObstacles, activeCoins);
 
@@ -140,8 +162,9 @@ public final class GameView extends View implements Choreographer.FrameCallback 
                 if (player.collects(coin)) {
                     coin.collected = true;
                     float cx = backgroundRenderer.projectLaneX(coin.lane, coin.z);
-                    float cy = backgroundRenderer.projectY(coin.z) - getHeight() * 0.05f;
+                    float cy = backgroundRenderer.projectY(coin.z) - getHeight() * 0.06f;
                     state.addCoin(Coin.VALUE, cx, cy);
+                    spawnSparkles(cx, cy, 6);
                     saveBestIfNeeded();
                 }
                 if (coin.collected || coin.z > DESPAWN_Z) {
@@ -155,6 +178,47 @@ public final class GameView extends View implements Choreographer.FrameCallback 
                 state.worldScroll += 0.14f * dt;
             }
             state.updateEffects(dt);
+        }
+    }
+
+    private void updateParticles(float dt) {
+        for (int i = activeParticles.size() - 1; i >= 0; i--) {
+            GameRenderer.Particle p = activeParticles.get(i);
+            if (!p.update(dt)) {
+                activeParticles.remove(i);
+                particlePool.recycle(p);
+            }
+        }
+    }
+
+    private void spawnDust(float x, float y, int count) {
+        for (int i = 0; i < count; i++) {
+            if (activeParticles.size() >= MAX_ACTIVE_PARTICLES) {
+                return;
+            }
+            GameRenderer.Particle p = particlePool.obtain();
+            float vx = (random.nextFloat() - 0.5f) * 65f;
+            float vy = 65f + random.nextFloat() * 55f;
+            float r = 5f + random.nextFloat() * 5f;
+            p.init(GameRenderer.Particle.TYPE_DUST, x + (random.nextFloat() - 0.5f) * 20f, y, vx, vy, r, 0.36f);
+            activeParticles.add(p);
+        }
+    }
+
+    private void spawnSparkles(float x, float y, int count) {
+        for (int i = 0; i < count; i++) {
+            if (activeParticles.size() >= MAX_ACTIVE_PARTICLES) {
+                return;
+            }
+            GameRenderer.Particle p = particlePool.obtain();
+            float angle = (float) (i * (6.2831853 / count) + random.nextFloat() * 0.4f);
+            float spd = 95f + random.nextFloat() * 90f;
+            p.init(GameRenderer.Particle.TYPE_SPARKLE, x, y,
+                    (float) Math.cos(angle) * spd,
+                    (float) Math.sin(angle) * spd,
+                    4.5f + random.nextFloat() * 3.5f,
+                    0.34f);
+            activeParticles.add(p);
         }
     }
 
@@ -188,11 +252,14 @@ public final class GameView extends View implements Choreographer.FrameCallback 
             c.reset();
             coinPool.recycle(c);
         }
+        for (int i = activeParticles.size() - 1; i >= 0; i--) {
+            particlePool.recycle(activeParticles.remove(i));
+        }
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
-        renderer.draw(canvas, state, player, activeObstacles, activeCoins);
+        renderer.draw(canvas, state, player, activeObstacles, activeCoins, activeParticles);
     }
 
     @Override
@@ -318,6 +385,8 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         recycleAllActive();
         obstaclePool.clear();
         coinPool.clear();
+        particlePool.clear();
+        renderer.release();
         prefs = null;
     }
 }

@@ -25,27 +25,32 @@ public final class GameAssets {
             return;
         }
         Resources res = context.getResources();
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inScaled = false;
-        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        opts.inMutable = false;
 
-        bgSky = decodeSafe(res, R.drawable.bg_sky, opts);
-        bgFar = decodeSafe(res, R.drawable.bg_far, opts);
-        bgMid = decodeSafe(res, R.drawable.bg_mid, opts);
-        bgNear = decodeSafe(res, R.drawable.bg_near, opts);
-        bgFg = decodeSafe(res, R.drawable.bg_fg, opts);
-        bgStart = decodeSafe(res, R.drawable.bg_start, opts);
-        bgOver = decodeSafe(res, R.drawable.bg_over, opts);
-        playerSheet = decodeSafe(res, R.drawable.player_sheet, opts);
-        obstaclesSheet = decodeSafe(res, R.drawable.obstacles_sheet, opts);
-        coinSheet = decodeSafe(res, R.drawable.coin_sheet, opts);
-        uiButtons = decodeSafe(res, R.drawable.ui_buttons, opts);
+        // RGB_565 for opaque full-screen images (halves RAM & GPU bandwidth)
+        BitmapFactory.Options opaqueOpts = new BitmapFactory.Options();
+        opaqueOpts.inScaled = false;
+        opaqueOpts.inPreferredConfig = Bitmap.Config.RGB_565;
+        opaqueOpts.inMutable = false;
+
+        // ARGB_8888 for transparent parallax layers and sprite sheets
+        BitmapFactory.Options alphaOpts = new BitmapFactory.Options();
+        alphaOpts.inScaled = false;
+        alphaOpts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        alphaOpts.inMutable = false;
+
+        bgSky = BitmapFactory.decodeResource(res, R.drawable.bg_sky, opaqueOpts);
+        bgNear = BitmapFactory.decodeResource(res, R.drawable.bg_near, opaqueOpts);
+        bgStart = BitmapFactory.decodeResource(res, R.drawable.bg_start, opaqueOpts);
+        bgOver = BitmapFactory.decodeResource(res, R.drawable.bg_over, opaqueOpts);
+
+        bgFar = BitmapFactory.decodeResource(res, R.drawable.bg_far, alphaOpts);
+        bgMid = BitmapFactory.decodeResource(res, R.drawable.bg_mid, alphaOpts);
+        bgFg = BitmapFactory.decodeResource(res, R.drawable.bg_fg, alphaOpts);
+        playerSheet = BitmapFactory.decodeResource(res, R.drawable.player_sheet, alphaOpts);
+        obstaclesSheet = BitmapFactory.decodeResource(res, R.drawable.obstacles_sheet, alphaOpts);
+        coinSheet = BitmapFactory.decodeResource(res, R.drawable.coin_sheet, alphaOpts);
+        uiButtons = BitmapFactory.decodeResource(res, R.drawable.ui_buttons, alphaOpts);
         loaded = true;
-    }
-
-    private static Bitmap decodeSafe(Resources res, int resId, BitmapFactory.Options opts) {
-        return BitmapFactory.decodeResource(res, resId, opts);
     }
 
     public boolean isLoaded() {

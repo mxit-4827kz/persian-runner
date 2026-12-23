@@ -8,14 +8,12 @@ public final class Player {
 
     public static final int RUN_FRAME_COUNT = 8;
 
-    private static final float LANE_LERP_SPEED = 14.0f;
+    private static final float LANE_LERP_SPEED = 14.5f;
     private static final float JUMP_VELOCITY = 2.95f;
     private static final float GRAVITY = 7.8f;
     private static final float FAST_DROP_GRAVITY = 20.0f;
     private static final float SLIDE_DURATION = 0.58f;
     private static final float RUN_FRAME_TIME = 0.068f;
-
-    public static final int DUST_COUNT = 12;
 
     public int targetLane = LANE_CENTER;
     public float lanePos = 1.0f;
@@ -33,12 +31,9 @@ public final class Player {
     private int runFrameIndex;
     private float animTimer;
 
-    // Primitive pooled dust particles behind feet (zero allocations)
-    public final float[] dustX = new float[DUST_COUNT];
-    public final float[] dustY = new float[DUST_COUNT];
-    public final float[] dustLife = new float[DUST_COUNT];
-    public final float[] dustRadius = new float[DUST_COUNT];
-    private int dustIndex;
+    // One-frame event flags consumed by GameView's pooled Particle system
+    public boolean emitFootDust;
+    public boolean justLanded;
     private float dustEmitTimer;
 
     public void reset() {
@@ -54,11 +49,9 @@ public final class Player {
         animCol = 0;
         runFrameIndex = 0;
         animTimer = 0f;
-        dustIndex = 0;
+        emitFootDust = false;
+        justLanded = false;
         dustEmitTimer = 0f;
-        for (int i = 0; i < DUST_COUNT; i++) {
-            dustLife[i] = 0f;
-        }
     }
 
     public void moveLeft() {
@@ -94,7 +87,10 @@ public final class Player {
         slideTimer = SLIDE_DURATION;
     }
 
-    public void update(float dt, float speedRatio, float screenFootX, float screenFootY) {
+    public void update(float dt, float speedRatio) {
+        emitFootDust = false;
+        justLanded = false;
+
         // Smooth lane lerp
         float t = LANE_LERP_SPEED * dt;
         if (t > 1f) {
@@ -112,6 +108,7 @@ public final class Player {
                 jumpVel = 0f;
                 isJumping = false;
                 fastDropping = false;
+                justLanded = true;
             }
         }
 
@@ -127,15 +124,15 @@ public final class Player {
         // DeltaTime-driven sprite sheet frame selection
         if (isSliding && !isJumping) {
             animRow = 1;
-            animCol = 3; // Slide crouch frame
+            animCol = 3;
         } else if (isJumping) {
             animRow = 1;
             if (jumpVel > 0.7f) {
-                animCol = 0; // Jump up
+                animCol = 0;
             } else if (jumpVel > -0.7f) {
-                animCol = 1; // Jump apex
+                animCol = 1;
             } else {
-                animCol = 2; // Falling
+                animCol = 2;
             }
         } else {
             animRow = 0;
@@ -148,27 +145,13 @@ public final class Player {
             animCol = runFrameIndex;
         }
 
-        // Update pooled foot dust particles
-        for (int i = 0; i < DUST_COUNT; i++) {
-            if (dustLife[i] > 0f) {
-                dustLife[i] -= dt * 2.5f;
-                if (dustLife[i] < 0f) {
-                    dustLife[i] = 0f;
-                }
-                dustY[i] += 100f * dt;
-                dustRadius[i] += 20f * dt;
-            }
-        }
-
-        if (!isJumping && screenFootY > 0f) {
+        // Trigger pooled foot dust emission when running or sliding
+        if (!isJumping) {
             dustEmitTimer += dt;
-            if (dustEmitTimer >= 0.055f) {
+            float interval = isSliding ? 0.042f : 0.070f;
+            if (dustEmitTimer >= interval) {
                 dustEmitTimer = 0f;
-                dustX[dustIndex] = screenFootX + ((dustIndex & 1) == 0 ? -10f : 10f);
-                dustY[dustIndex] = screenFootY + 4f;
-                dustLife[dustIndex] = 1.0f;
-                dustRadius[dustIndex] = isSliding ? 11f : 7f;
-                dustIndex = (dustIndex + 1) % DUST_COUNT;
+                emitFootDust = true;
             }
         }
     }

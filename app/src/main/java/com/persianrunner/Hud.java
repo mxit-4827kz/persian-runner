@@ -14,7 +14,6 @@ public final class Hud {
             '۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'
     };
 
-    // ui_buttons.webp: 1024x256 -> 4 cols x 2 rows of 256x128
     private static final int BTN_W = 256;
     private static final int BTN_H = 128;
     private static final int BTN_COL_START = 0;
@@ -36,21 +35,23 @@ public final class Hud {
     private final String hintTapRestart;
 
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint topBarPaint = new Paint();
+    private final Paint topBarLinePaint = new Paint();
     private final Paint panelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint overlayPaint = new Paint();
     private final Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint scoreTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bestTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint smallTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint accentTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint coinIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pauseIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    // Reusable rects (zero new in draw)
+    // Reusable rects (zero allocations in draw)
     private final Rect srcRect = new Rect();
     private final RectF dstRect = new RectF();
-    private final RectF hudScoreRect = new RectF();
-    private final RectF hudCoinRect = new RectF();
+    private final RectF topBarRect = new RectF();
     private final RectF pauseBtnRect = new RectF();
     private final RectF cardRect = new RectF();
     private final RectF primaryBtnRect = new RectF();
@@ -80,8 +81,14 @@ public final class Hud {
         hintControls = context.getString(R.string.hint_controls);
         hintTapRestart = context.getString(R.string.hint_tap_restart);
 
+        topBarPaint.setStyle(Paint.Style.FILL);
+        topBarPaint.setColor(0x9E0B1830);
+
+        topBarLinePaint.setStyle(Paint.Style.STROKE);
+        topBarLinePaint.setColor(0x99D4AF37);
+
         panelPaint.setStyle(Paint.Style.FILL);
-        panelPaint.setColor(0xB80E1E3A);
+        panelPaint.setColor(0xC20E1E3A);
 
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setColor(BackgroundRenderer.COLOR_GOLD);
@@ -97,9 +104,13 @@ public final class Hud {
         shadowPaint.setTypeface(Typeface.DEFAULT_BOLD);
         shadowPaint.setTextAlign(Paint.Align.CENTER);
 
-        textPaint.setColor(BackgroundRenderer.COLOR_CREAM);
-        textPaint.setTypeface(Typeface.DEFAULT_BOLD);
-        textPaint.setTextAlign(Paint.Align.RIGHT);
+        scoreTextPaint.setColor(BackgroundRenderer.COLOR_CREAM);
+        scoreTextPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        scoreTextPaint.setTextAlign(Paint.Align.RIGHT);
+
+        bestTextPaint.setColor(BackgroundRenderer.COLOR_GOLD);
+        bestTextPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        bestTextPaint.setTextAlign(Paint.Align.RIGHT);
 
         smallTextPaint.setColor(BackgroundRenderer.COLOR_CREAM);
         smallTextPaint.setTextAlign(Paint.Align.CENTER);
@@ -108,34 +119,36 @@ public final class Hud {
         accentTextPaint.setTypeface(Typeface.DEFAULT_BOLD);
         accentTextPaint.setTextAlign(Paint.Align.CENTER);
 
-        coinIconPaint.setStyle(Paint.Style.FILL);
-        coinIconPaint.setColor(BackgroundRenderer.COLOR_GOLD);
+        pauseIconPaint.setStyle(Paint.Style.FILL);
+        pauseIconPaint.setColor(BackgroundRenderer.COLOR_CREAM);
     }
 
     public void onSizeChanged(int w, int h) {
         width = w;
         height = h;
-        cornerRadius = Math.min(w, h) * 0.03f;
+        cornerRadius = Math.min(w, h) * 0.028f;
 
-        borderPaint.setStrokeWidth(Math.max(2f, w * 0.0055f));
+        topBarLinePaint.setStrokeWidth(Math.max(1.5f, w * 0.003f));
+        borderPaint.setStrokeWidth(Math.max(2f, w * 0.005f));
+
         titlePaint.setTextSize(w * 0.105f);
         shadowPaint.setTextSize(w * 0.105f);
-        textPaint.setTextSize(w * 0.048f);
-        smallTextPaint.setTextSize(w * 0.036f);
-        accentTextPaint.setTextSize(w * 0.056f);
+        scoreTextPaint.setTextSize(w * 0.050f);
+        bestTextPaint.setTextSize(w * 0.036f);
+        smallTextPaint.setTextSize(w * 0.035f);
+        accentTextPaint.setTextSize(w * 0.054f);
 
-        float margin = w * 0.04f;
-        float top = h * 0.035f;
-        float hudH = h * 0.10f;
+        // Sleek compact translucent top bar
+        float barH = h * 0.074f;
+        topBarRect.set(0f, 0f, w, barH);
 
-        hudScoreRect.set(w * 0.48f, top, w - margin, top + hudH);
-
-        float pauseSize = h * 0.062f;
-        pauseBtnRect.set(margin, top, margin + pauseSize, top + pauseSize);
-        hudCoinRect.set(margin + pauseSize + w * 0.025f, top, w * 0.45f, top + pauseSize);
+        // Compact square pause button at far-left of top bar
+        float pad = h * 0.012f;
+        float pauseSize = barH - pad * 2f;
+        pauseBtnRect.set(w * 0.035f, pad, w * 0.035f + pauseSize, pad + pauseSize);
 
         float cardW = w * 0.84f;
-        float cardH = h * 0.46f;
+        float cardH = h * 0.45f;
         float left = (w - cardW) * 0.5f;
         float cardTop = (h - cardH) * 0.50f;
         cardRect.set(left, cardTop, left + cardW, cardTop + cardH);
@@ -148,7 +161,9 @@ public final class Hud {
     }
 
     public boolean hitPauseButton(float x, float y) {
-        return pauseBtnRect.contains(x, y);
+        // Slightly generous touch target around compact pause icon
+        return x >= pauseBtnRect.left - 12f && x <= pauseBtnRect.right + 12f
+                && y >= pauseBtnRect.top - 12f && y <= pauseBtnRect.bottom + 12f;
     }
 
     public boolean hitPrimaryButton(float x, float y) {
@@ -163,7 +178,7 @@ public final class Hud {
         refreshCachedStrings(state);
 
         if (state.mode == GameState.Mode.PLAYING || state.mode == GameState.Mode.PAUSED) {
-            drawActiveHud(canvas, assets);
+            drawCompactTopBar(canvas, assets);
         }
 
         if (state.mode == GameState.Mode.MENU) {
@@ -175,57 +190,55 @@ public final class Hud {
         }
     }
 
-    private void drawActiveHud(Canvas canvas, GameAssets assets) {
-        canvas.drawRoundRect(hudScoreRect, cornerRadius, cornerRadius, panelPaint);
-        canvas.drawRoundRect(hudScoreRect, cornerRadius, cornerRadius, borderPaint);
+    private void drawCompactTopBar(Canvas canvas, GameAssets assets) {
+        // Translucent sleek top strip + thin gold hairline
+        canvas.drawRect(topBarRect, topBarPaint);
+        canvas.drawLine(0f, topBarRect.bottom, width, topBarRect.bottom, topBarLinePaint);
 
-        float textRight = hudScoreRect.right - width * 0.03f;
-        textPaint.setTextAlign(Paint.Align.RIGHT);
-
-        // Soft drop shadow (lightweight offset drawText)
-        float scoreY = hudScoreRect.top + hudScoreRect.height() * 0.44f;
-        float bestY = hudScoreRect.top + hudScoreRect.height() * 0.84f;
-        textPaint.setColor(0xAA000000);
-        canvas.drawText(scoreBuilder, 0, scoreBuilder.length(), textRight + 2f, scoreY + 2f, textPaint);
-        canvas.drawText(bestBuilder, 0, bestBuilder.length(), textRight + 2f, bestY + 2f, textPaint);
-
-        textPaint.setColor(BackgroundRenderer.COLOR_CREAM);
-        canvas.drawText(scoreBuilder, 0, scoreBuilder.length(), textRight, scoreY, textPaint);
-
-        textPaint.setColor(BackgroundRenderer.COLOR_GOLD);
-        canvas.drawText(bestBuilder, 0, bestBuilder.length(), textRight, bestY, textPaint);
-
-        // Pause button
-        canvas.drawRoundRect(pauseBtnRect, cornerRadius * 0.7f, cornerRadius * 0.7f, panelPaint);
-        canvas.drawRoundRect(pauseBtnRect, cornerRadius * 0.7f, cornerRadius * 0.7f, borderPaint);
+        // Compact pause button (far-left)
+        canvas.drawRoundRect(pauseBtnRect, cornerRadius * 0.5f, cornerRadius * 0.5f, panelPaint);
+        canvas.drawRoundRect(pauseBtnRect, cornerRadius * 0.5f, cornerRadius * 0.5f, topBarLinePaint);
         float barW = pauseBtnRect.width() * 0.14f;
-        float barH = pauseBtnRect.height() * 0.42f;
+        float barH = pauseBtnRect.height() * 0.44f;
         float pCy = pauseBtnRect.centerY();
         float pCx = pauseBtnRect.centerX();
-        canvas.drawRect(pCx - barW * 1.5f, pCy - barH * 0.5f, pCx - barW * 0.5f, pCy + barH * 0.5f, coinIconPaint);
-        canvas.drawRect(pCx + barW * 0.5f, pCy - barH * 0.5f, pCx + barW * 1.5f, pCy + barH * 0.5f, coinIconPaint);
+        canvas.drawRect(pCx - barW * 1.5f, pCy - barH * 0.5f, pCx - barW * 0.5f, pCy + barH * 0.5f, pauseIconPaint);
+        canvas.drawRect(pCx + barW * 0.5f, pCy - barH * 0.5f, pCx + barW * 1.5f, pCy + barH * 0.5f, pauseIconPaint);
 
-        // Daric coin pill using frame 0 from coin_sheet
-        canvas.drawRoundRect(hudCoinRect, cornerRadius * 0.7f, cornerRadius * 0.7f, panelPaint);
-        canvas.drawRoundRect(hudCoinRect, cornerRadius * 0.7f, cornerRadius * 0.7f, borderPaint);
+        // Daric coin icon + counter right beside pause button
+        float coinSize = topBarRect.height() * 0.48f;
+        float coinLeft = pauseBtnRect.right + width * 0.032f;
+        float coinCy = topBarRect.centerY();
         Bitmap coinSheet = assets.getCoinSheet();
-        float coinR = hudCoinRect.height() * 0.34f;
-        float cCx = hudCoinRect.left + coinR * 1.45f;
-        float cCy = hudCoinRect.centerY();
         if (coinSheet != null && !coinSheet.isRecycled()) {
             srcRect.set(0, 0, 64, 64);
-            dstRect.set(cCx - coinR, cCy - coinR, cCx + coinR, cCy + coinR);
+            dstRect.set(coinLeft, coinCy - coinSize * 0.5f, coinLeft + coinSize, coinCy + coinSize * 0.5f);
             canvas.drawBitmap(coinSheet, srcRect, dstRect, bitmapPaint);
-        } else {
-            canvas.drawCircle(cCx, cCy, coinR * 0.7f, coinIconPaint);
         }
 
-        textPaint.setTextAlign(Paint.Align.RIGHT);
-        textPaint.setColor(BackgroundRenderer.COLOR_GOLD);
-        canvas.drawText(coinBuilder, 0, coinBuilder.length(),
-                hudCoinRect.right - width * 0.025f,
-                cCy + textPaint.getTextSize() * 0.34f,
-                textPaint);
+        scoreTextPaint.setTextAlign(Paint.Align.LEFT);
+        float coinTextX = coinLeft + coinSize + width * 0.018f;
+        float coinTextY = coinCy + scoreTextPaint.getTextSize() * 0.34f;
+        scoreTextPaint.setColor(0xAA000000);
+        canvas.drawText(coinBuilder, 0, coinBuilder.length(), coinTextX + 2f, coinTextY + 2f, scoreTextPaint);
+        scoreTextPaint.setColor(BackgroundRenderer.COLOR_GOLD);
+        canvas.drawText(coinBuilder, 0, coinBuilder.length(), coinTextX, coinTextY, scoreTextPaint);
+
+        // Right-aligned Persian Score & Best
+        float rightX = width - width * 0.04f;
+        float scoreY = topBarRect.top + topBarRect.height() * 0.48f;
+        float bestY = topBarRect.top + topBarRect.height() * 0.86f;
+
+        scoreTextPaint.setTextAlign(Paint.Align.RIGHT);
+        scoreTextPaint.setColor(0xAA000000);
+        canvas.drawText(scoreBuilder, 0, scoreBuilder.length(), rightX + 2f, scoreY + 2f, scoreTextPaint);
+        scoreTextPaint.setColor(BackgroundRenderer.COLOR_CREAM);
+        canvas.drawText(scoreBuilder, 0, scoreBuilder.length(), rightX, scoreY, scoreTextPaint);
+
+        bestTextPaint.setColor(0xAA000000);
+        canvas.drawText(bestBuilder, 0, bestBuilder.length(), rightX + 1.5f, bestY + 1.5f, bestTextPaint);
+        bestTextPaint.setColor(BackgroundRenderer.COLOR_GOLD);
+        canvas.drawText(bestBuilder, 0, bestBuilder.length(), rightX, bestY, bestTextPaint);
     }
 
     private void drawMenuOverlay(Canvas canvas, GameAssets assets, GameState state) {
@@ -240,10 +253,8 @@ public final class Hud {
 
         float cx = width * 0.5f;
         float titleY = height * 0.36f;
-        // Shadowed Persian title in open atmospheric sky center
         canvas.drawText(titleApp, cx + 3f, titleY + 4f, shadowPaint);
         canvas.drawText(titleApp, cx, titleY, titlePaint);
-
         canvas.drawText(hintControls, cx, titleY + height * 0.055f, smallTextPaint);
 
         if (state.bestScore > 0) {
