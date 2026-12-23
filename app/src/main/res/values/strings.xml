@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">دونده پارسی</string>
+    <string name="btn_start">شروع</string>
+    <string name="btn_retry">دوباره</string>
+    <string name="btn_resume">ادامه</string>
+    <string name="label_score">امتیاز</string>
+    <string name="label_best">بهترین</string>
+    <string name="label_coins">دریک</string>
+    <string name="title_game_over">پایان بازی</string>
+    <string name="title_paused">توقف</string>
+    <string name="label_new_best">رکورد جدید!</string>
+    <string name="hint_controls">کشیدن: تغییر خط، پرش و سرخوردن</string>
+    <string name="hint_tap_restart">برای شروع دوباره لمس کنید</string>
+</resources>

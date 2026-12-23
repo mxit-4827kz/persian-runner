@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer Golden Ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,18 A36,36 0 1,1 53.99,18 Z"
+        android:strokeWidth="3"
+        android:strokeColor="#D4AF37" />
+
+    <!-- Turquoise Inner Medallion -->
+    <path
+        android:fillColor="#2E8B8B"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z" />
+
+    <!-- Faravahar Wings Silhouette -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M24,48 L46,48 L46,56 L28,58 Z M84,48 L62,48 L62,56 L80,58 Z" />
+
+    <!-- Stylized 8-point Persepolis Rosette Core -->
+    <path
+        android:fillColor="#F5E6C8"
+        android:pathData="M54,32 L58,46 L72,50 L58,54 L54,68 L50,54 L36,50 L50,46 Z" />
+
+    <!-- Center Gold Daric Dot -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M54,45 A5,5 0 1,1 53.99,45 Z" />
+
+    <!-- Stepped Persepolis Base -->
+    <path
+        android:fillColor="#8B4513"
+        android:pathData="M34,72 L74,72 L74,77 L34,77 Z M39,68 L69,68 L69,72 L39,72 Z" />
+
+</vector>
