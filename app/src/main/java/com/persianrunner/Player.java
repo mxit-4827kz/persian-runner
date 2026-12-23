@@ -1,21 +1,21 @@
 package com.persianrunner;
 
-import android.graphics.RectF;
-
 public final class Player {
 
     public static final int LANE_LEFT = 0;
     public static final int LANE_CENTER = 1;
     public static final int LANE_RIGHT = 2;
 
+    public static final int RUN_FRAME_COUNT = 8;
+
     private static final float LANE_LERP_SPEED = 14.0f;
     private static final float JUMP_VELOCITY = 2.95f;
     private static final float GRAVITY = 7.8f;
     private static final float FAST_DROP_GRAVITY = 20.0f;
     private static final float SLIDE_DURATION = 0.58f;
-    private static final float ANIM_STEP_TIME = 0.14f;
+    private static final float RUN_FRAME_TIME = 0.068f;
 
-    public static final int DUST_COUNT = 10;
+    public static final int DUST_COUNT = 12;
 
     public int targetLane = LANE_CENTER;
     public float lanePos = 1.0f;
@@ -27,13 +27,13 @@ public final class Player {
     public boolean isSliding;
     public float slideTimer;
 
-    public int animFrame;
+    // Sprite sheet frame indices (player_sheet.webp: 8 cols x 2 rows of 128x256)
+    public int animRow;
+    public int animCol;
+    private int runFrameIndex;
     private float animTimer;
 
-    // Reusable screen-space hitbox for simple AABB checks if needed
-    public final RectF hitbox = new RectF();
-
-    // Primitive ring buffer for lightweight foot dust particles (zero allocations)
+    // Primitive pooled dust particles behind feet (zero allocations)
     public final float[] dustX = new float[DUST_COUNT];
     public final float[] dustY = new float[DUST_COUNT];
     public final float[] dustLife = new float[DUST_COUNT];
@@ -50,7 +50,9 @@ public final class Player {
         fastDropping = false;
         isSliding = false;
         slideTimer = 0f;
-        animFrame = 0;
+        animRow = 0;
+        animCol = 0;
+        runFrameIndex = 0;
         animTimer = 0f;
         dustIndex = 0;
         dustEmitTimer = 0f;
@@ -93,7 +95,7 @@ public final class Player {
     }
 
     public void update(float dt, float speedRatio, float screenFootX, float screenFootY) {
-        // Smooth lerp between lanes
+        // Smooth lane lerp
         float t = LANE_LERP_SPEED * dt;
         if (t > 1f) {
             t = 1f;
@@ -122,35 +124,50 @@ public final class Player {
             }
         }
 
-        // 2-frame running animation synced with speed
-        float stepTime = ANIM_STEP_TIME / (0.85f + 0.55f * speedRatio);
-        animTimer += dt;
-        if (animTimer >= stepTime) {
-            animTimer -= stepTime;
-            animFrame = (animFrame == 0) ? 1 : 0;
+        // DeltaTime-driven sprite sheet frame selection
+        if (isSliding && !isJumping) {
+            animRow = 1;
+            animCol = 3; // Slide crouch frame
+        } else if (isJumping) {
+            animRow = 1;
+            if (jumpVel > 0.7f) {
+                animCol = 0; // Jump up
+            } else if (jumpVel > -0.7f) {
+                animCol = 1; // Jump apex
+            } else {
+                animCol = 2; // Falling
+            }
+        } else {
+            animRow = 0;
+            float frameStep = RUN_FRAME_TIME / (0.85f + 0.55f * speedRatio);
+            animTimer += dt;
+            if (animTimer >= frameStep) {
+                animTimer -= frameStep;
+                runFrameIndex = (runFrameIndex + 1) % RUN_FRAME_COUNT;
+            }
+            animCol = runFrameIndex;
         }
 
-        // Update foot dust particles
+        // Update pooled foot dust particles
         for (int i = 0; i < DUST_COUNT; i++) {
             if (dustLife[i] > 0f) {
-                dustLife[i] -= dt * 2.4f;
+                dustLife[i] -= dt * 2.5f;
                 if (dustLife[i] < 0f) {
                     dustLife[i] = 0f;
                 }
-                dustY[i] += 95f * dt;
-                dustRadius[i] += 18f * dt;
+                dustY[i] += 100f * dt;
+                dustRadius[i] += 20f * dt;
             }
         }
 
-        // Emit subtle foot dust when grounded
         if (!isJumping && screenFootY > 0f) {
             dustEmitTimer += dt;
-            if (dustEmitTimer >= 0.065f) {
+            if (dustEmitTimer >= 0.055f) {
                 dustEmitTimer = 0f;
-                dustX[dustIndex] = screenFootX + ((dustIndex & 1) == 0 ? -8f : 8f);
+                dustX[dustIndex] = screenFootX + ((dustIndex & 1) == 0 ? -10f : 10f);
                 dustY[dustIndex] = screenFootY + 4f;
                 dustLife[dustIndex] = 1.0f;
-                dustRadius[dustIndex] = isSliding ? 9f : 6f;
+                dustRadius[dustIndex] = isSliding ? 11f : 7f;
                 dustIndex = (dustIndex + 1) % DUST_COUNT;
             }
         }

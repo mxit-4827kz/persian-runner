@@ -1,5 +1,6 @@
 package com.persianrunner;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -16,6 +17,7 @@ public final class GameView extends View implements Choreographer.FrameCallback 
     private static final float MAX_DELTA_TIME = 0.05f;
     private static final float DESPAWN_Z = 1.20f;
 
+    private final GameAssets assets;
     private final GameState state = new GameState();
     private final Player player = new Player();
     private final ObstacleFactory obstacleFactory = new ObstacleFactory();
@@ -40,8 +42,9 @@ public final class GameView extends View implements Choreographer.FrameCallback 
     private boolean swipeConsumed;
     private final float swipeThresholdPx;
 
-    public GameView(Context context) {
+    public GameView(Context context, GameAssets assets) {
         super(context);
+        this.assets = assets;
         setFocusable(true);
         setFocusableInTouchMode(true);
 
@@ -53,7 +56,7 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         state.bestScore = persistedBestScore;
 
         hud = new Hud(context);
-        renderer = new GameRenderer(backgroundRenderer, hud);
+        renderer = new GameRenderer(assets, backgroundRenderer, hud);
 
         obstaclePool = new GameObjectPool<Obstacle>(
                 new GameObjectPool.Factory<Obstacle>() {
@@ -114,11 +117,11 @@ public final class GameView extends View implements Choreographer.FrameCallback 
 
             obstacleFactory.update(dt, state, obstaclePool, coinPool, activeObstacles, activeCoins);
 
-            // Advance and check obstacles
             float zStep = state.speed * dt;
             for (int i = activeObstacles.size() - 1; i >= 0; i--) {
                 Obstacle obs = activeObstacles.get(i);
                 obs.z += zStep;
+                obs.update(dt);
                 if (player.collidesWith(obs)) {
                     onPlayerCollision();
                     return;
@@ -130,10 +133,10 @@ public final class GameView extends View implements Choreographer.FrameCallback 
                 }
             }
 
-            // Advance and check Daric coins
             for (int i = activeCoins.size() - 1; i >= 0; i--) {
                 Coin coin = activeCoins.get(i);
                 coin.z += zStep;
+                coin.update(dt);
                 if (player.collects(coin)) {
                     coin.collected = true;
                     float cx = backgroundRenderer.projectLaneX(coin.lane, coin.z);
@@ -148,7 +151,6 @@ public final class GameView extends View implements Choreographer.FrameCallback 
                 }
             }
         } else {
-            // Keep gentle idle scroll on menu & decay shake/lock timers on game over
             if (state.mode == GameState.Mode.MENU) {
                 state.worldScroll += 0.14f * dt;
             }
@@ -173,15 +175,6 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         player.reset();
         obstacleFactory.reset();
         state.resetForPlay();
-    }
-
-    private void returnToMenu() {
-        recycleAllActive();
-        player.reset();
-        obstacleFactory.reset();
-        state.mode = GameState.Mode.MENU;
-        state.shakeTimer = 0f;
-        state.coinFlashTimer = 0f;
     }
 
     private void recycleAllActive() {
@@ -228,9 +221,11 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         if (state.mode == GameState.Mode.GAME_OVER) {
             if (action == MotionEvent.ACTION_UP && state.gameOverLockTimer <= 0f) {
                 if (hud.hitSecondaryButton(x, y)) {
-                    returnToMenu();
+                    Context ctx = getContext();
+                    if (ctx instanceof Activity) {
+                        ((Activity) ctx).finish();
+                    }
                 } else {
-                    // Tapping "دوباره" or anywhere on Game Over restarts immediately
                     startNewRun();
                 }
                 performClick();
@@ -238,7 +233,6 @@ public final class GameView extends View implements Choreographer.FrameCallback 
             return true;
         }
 
-        // PLAYING mode: pause tap + responsive swipe controls
         switch (action) {
             case MotionEvent.ACTION_DOWN:
                 touchDownX = x;
@@ -324,7 +318,6 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         recycleAllActive();
         obstaclePool.clear();
         coinPool.clear();
-        renderer.release();
         prefs = null;
     }
 }

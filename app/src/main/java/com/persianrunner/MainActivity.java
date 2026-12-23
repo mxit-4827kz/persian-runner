@@ -10,6 +10,7 @@ import android.view.WindowManager;
 
 public final class MainActivity extends Activity {
 
+    private GameAssets gameAssets;
     private GameView gameView;
 
     @Override
@@ -17,7 +18,10 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        gameView = new GameView(this);
+        gameAssets = new GameAssets();
+        gameAssets.load(getApplicationContext());
+
+        gameView = new GameView(this, gameAssets);
         setContentView(gameView);
         applyImmersiveMode();
     }
@@ -44,6 +48,10 @@ public final class MainActivity extends Activity {
         if (gameView != null) {
             gameView.destroyGame();
             gameView = null;
+        }
+        if (gameAssets != null) {
+            gameAssets.recycle();
+            gameAssets = null;
         }
         super.onDestroy();
     }
