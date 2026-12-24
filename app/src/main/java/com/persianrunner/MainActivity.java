@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -18,15 +20,21 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
-public class MainActivity extends Activity {
+import java.util.Locale;
+
+public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
 
     private static final String PREFS_NAME = "persian_runner_prefs";
     private static final String KEY_BEST_SCORE = "best_score";
     private static final String KEY_TOTAL_COINS = "total_coins";
     private static final String KEY_QUALITY = "quality_preset";
+    private static final String INTRO_PHRASE = "ساخته شده توسط امیرحسین آفریده";
 
     private WebView webView;
     private SharedPreferences prefs;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private boolean pendingIntroSpeak = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -35,11 +43,17 @@ public class MainActivity extends Activity {
 
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 
+        try {
+            tts = new TextToSpeech(this, this);
+        } catch (Throwable ignored) {
+            tts = null;
+        }
+
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-        window.setStatusBarColor(Color.parseColor("#1B2838"));
-        window.setNavigationBarColor(Color.parseColor("#1B2838"));
+        window.setStatusBarColor(Color.parseColor("#0B1930"));
+        window.setNavigationBarColor(Color.parseColor("#0B1930"));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams params = window.getAttributes();
@@ -49,10 +63,10 @@ public class MainActivity extends Activity {
         }
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#1B2838"));
+        root.setBackgroundColor(Color.parseColor("#0B1930"));
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#1B2838"));
+        webView.setBackgroundColor(Color.parseColor("#0B1930"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setVerticalScrollBarEnabled(false);
@@ -99,6 +113,62 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    public void onInit(int status) {
+        if (status == TextToSpeech.SUCCESS && tts != null) {
+            try {
+                int res = tts.setLanguage(new Locale("fa", "IR"));
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    res = tts.setLanguage(new Locale("fa"));
+                }
+                tts.setSpeechRate(0.92f);
+                tts.setPitch(0.96f);
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String utteranceId) {}
+
+                    @Override
+                    public void onDone(String utteranceId) {
+                        notifyIntroDone();
+                    }
+
+                    @Override
+                    public void onError(String utteranceId) {
+                        notifyIntroDone();
+                    }
+                });
+                ttsReady = (res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED);
+                if (pendingIntroSpeak && ttsReady) {
+                    pendingIntroSpeak = false;
+                    doSpeakIntro();
+                } else if (pendingIntroSpeak) {
+                    pendingIntroSpeak = false;
+                }
+            } catch (Throwable ignored) {
+                ttsReady = false;
+            }
+        }
+    }
+
+    private void doSpeakIntro() {
+        if (!ttsReady || tts == null) return;
+        try {
+            Bundle params = new Bundle();
+            params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "afarideh_intro");
+            tts.speak(INTRO_PHRASE, TextToSpeech.QUEUE_FLUSH, params, "afarideh_intro");
+        } catch (Throwable ignored) {
+            notifyIntroDone();
+        }
+    }
+
+    private void notifyIntroDone() {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript("if (window.onIntroSpeechDone) window.onIntroSpeechDone();", null);
+            }
+        });
+    }
+
     private void applyImmersiveMode() {
         Window window = getWindow();
         if (window == null) return;
@@ -135,6 +205,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (tts != null) {
+            try { tts.stop(); } catch (Throwable ignored) {}
+        }
         if (webView != null) {
             webView.evaluateJavascript("if (window.onAndroidPause) window.onAndroidPause();", null);
             webView.onPause();
@@ -163,6 +236,13 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (tts != null) {
+            try {
+                tts.stop();
+                tts.shutdown();
+            } catch (Throwable ignored) {}
+            tts = null;
+        }
         if (webView != null) {
             webView.destroy();
             webView = null;
@@ -223,6 +303,26 @@ public class MainActivity extends Activity {
             if (preset != null && !preset.isEmpty()) {
                 prefs.edit().putString(KEY_QUALITY, preset).apply();
             }
+        }
+
+        @JavascriptInterface
+        public void speakIntro() {
+            runOnUiThread(() -> {
+                if (ttsReady) {
+                    doSpeakIntro();
+                } else {
+                    pendingIntroSpeak = true;
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopSpeech() {
+            runOnUiThread(() -> {
+                if (tts != null) {
+                    try { tts.stop(); } catch (Throwable ignored) {}
+                }
+            });
         }
     }
 }

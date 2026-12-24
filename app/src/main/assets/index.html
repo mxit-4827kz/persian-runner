@@ -3,32 +3,34 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#1B3A6B">
-    <title>دونده پارسی — نسخه اولترا</title>
+    <meta name="theme-color" content="#0B1930">
+    <title>دونده پارسی — آفریده</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <canvas id="game-canvas"></canvas>
     <canvas id="speed-overlay" aria-hidden="true"></canvas>
 
-    <!-- Loading Screen while high-res PBR textures load -->
-    <div id="screen-loading" class="overlay loading-overlay">
-        <div class="panel loading-panel">
-            <div class="emblem" aria-hidden="true">
-                <svg viewBox="0 0 120 56" width="118" height="55">
-                    <path d="M60 22 L10 12 L16 22 L42 28 L18 33 L26 41 L60 34 L94 41 L102 33 L78 28 L104 22 L110 12 Z" fill="#2E8B8B" opacity="0.95"/>
-                    <path d="M60 19 L8 9 L14 16 L46 24 L74 24 L106 16 L112 9 Z" fill="#D4AF37"/>
-                    <circle cx="60" cy="24" r="9" fill="#1B3A6B" stroke="#D4AF37" stroke-width="3"/>
-                    <path d="M60 6 L63 13 L69 12 L64 17 L56 17 L51 12 L57 13 Z" fill="#D4AF37"/>
-                    <path d="M53 33 L49 50 L60 44 L71 50 L67 33 Z" fill="#D4AF37"/>
-                </svg>
+    <!-- Intro Splash Screen: Official Afarideh Logo + Voiceover + Cyrus Quote -->
+    <div id="screen-intro" class="overlay intro-overlay">
+        <div class="intro-content">
+            <div class="logo-ring">
+                <img src="images/afarideh_logo.jpg" alt="لوگوی آفریده" class="afarideh-logo">
             </div>
-            <h1 class="title">دونده پارسی</h1>
-            <p class="loading-text">در حال آماده‌سازی تخت‌جمشید…</p>
-            <div class="progress-track">
+            <h1 class="intro-studio">آفریده</h1>
+            <p class="intro-credit">ساخته شده توسط امیرحسین آفریده</p>
+
+            <blockquote id="intro-quote" class="cyrus-quote">
+                «بزرگ‌ترین افتخار من آن است که هرگز برده‌ای نداشته‌ام.»
+                <cite>— کوروش کبیر</cite>
+            </blockquote>
+
+            <div class="progress-track intro-progress">
                 <div id="loading-bar" class="progress-fill"></div>
             </div>
             <span id="loading-pct" class="loading-pct">۰٪</span>
+
+            <button id="btn-skip-intro" class="intro-skip-btn" type="button">شروع / رد کردن</button>
         </div>
     </div>
 
@@ -36,6 +38,7 @@
     <div id="hud" class="hidden" aria-live="polite">
         <div class="hud-top">
             <div class="hud-stats">
+                <img src="images/hero_runner.jpg" alt="سرباز جاویدان" class="hud-avatar">
                 <div class="stat-pill">
                     <span class="stat-label">امتیاز</span>
                     <span id="hud-score" class="stat-value">۰</span>
@@ -48,6 +51,9 @@
                     <span class="coin-dot"></span>
                     <span class="stat-label">دریک</span>
                     <span id="hud-coins" class="stat-value gold">۰</span>
+                </div>
+                <div id="hud-diff-pill" class="stat-pill diff-pill">
+                    <span id="hud-diff-text" class="stat-label">سخت</span>
                 </div>
                 <div id="combo-pill" class="stat-pill combo-pill hidden">
                     <span class="stat-label">کمبو</span>
@@ -68,7 +74,7 @@
                         <line x1="17" y1="9" x2="23" y2="15"></line>
                     </svg>
                 </button>
-                <button id="btn-fps-toggle" class="icon-btn" type="button" title="نمایش FPS و Draw Calls" aria-label="نمایش نرخ فریم">
+                <button id="btn-fps-toggle" class="icon-btn" type="button" title="نمایش FPS" aria-label="نمایش نرخ فریم">
                     <span id="fps-badge">FPS</span>
                 </button>
                 <button id="btn-pause" class="icon-btn" type="button" title="توقف" aria-label="توقف بازی">
@@ -79,6 +85,9 @@
                 </button>
             </div>
         </div>
+
+        <!-- Incoming Sasanian Train Warning Banner -->
+        <div id="train-warning" class="train-warning hidden">⚠ قطار ساسانی در راه است!</div>
 
         <!-- Active Power-Up Timers -->
         <div id="powerup-bar" class="powerup-bar">
@@ -106,22 +115,17 @@
         </div>
     </div>
 
-    <!-- Start Screen Overlay -->
+    <!-- Start Screen Overlay showcasing Official Hero Character -->
     <div id="screen-start" class="overlay hidden">
         <div class="panel start-panel">
-            <div class="emblem" aria-hidden="true">
-                <svg viewBox="0 0 120 56" width="124" height="58">
-                    <path d="M60 22 L10 12 L16 22 L42 28 L18 33 L26 41 L60 34 L94 41 L102 33 L78 28 L104 22 L110 12 Z" fill="#2E8B8B" opacity="0.95"/>
-                    <path d="M60 19 L8 9 L14 16 L46 24 L74 24 L106 16 L112 9 Z" fill="#D4AF37"/>
-                    <circle cx="60" cy="24" r="9" fill="#1B3A6B" stroke="#D4AF37" stroke-width="3"/>
-                    <path d="M60 6 L63 13 L69 12 L64 17 L56 17 L51 12 L57 13 Z" fill="#D4AF37"/>
-                    <path d="M53 33 L49 50 L60 44 L71 50 L67 33 Z" fill="#D4AF37"/>
-                </svg>
+            <div class="hero-card">
+                <img src="images/hero_runner.jpg" alt="سرباز جاویدان" class="hero-portrait">
+                <div class="hero-meta">
+                    <span class="edition-tag">آفریده v3.0</span>
+                    <h1 class="title">دونده پارسی</h1>
+                    <p class="subtitle">جاودانان تخت‌جمشید</p>
+                </div>
             </div>
-
-            <div class="edition-tag">نسخه اولترا PBR</div>
-            <h1 class="title">دونده پارسی</h1>
-            <p class="subtitle">جاودانان تخت‌جمشید</p>
 
             <div class="best-banner">
                 <span>بهترین:</span>
@@ -131,9 +135,19 @@
                 <strong id="start-total-coins">۰</strong>
             </div>
 
-            <button id="btn-start" class="btn-primary" type="button">شروع</button>
+            <!-- Difficulty Selector (راحت / سخت) -->
+            <div class="selector-section">
+                <span class="quality-title">درجه سختی</span>
+                <div class="diff-group" role="group" aria-label="درجه سختی">
+                    <button class="diff-btn" data-diff="easy" type="button">راحت (۱×)</button>
+                    <button class="diff-btn active" data-diff="hard" type="button">سخت (۱.۸×)</button>
+                </div>
+            </div>
 
-            <div class="quality-section">
+            <button id="btn-start" class="btn-primary" type="button">شروع بازی</button>
+
+            <!-- Quality Selector -->
+            <div class="selector-section compact">
                 <span class="quality-title">کیفیت گرافیک</span>
                 <div class="quality-group" role="group" aria-label="انتخاب کیفیت گرافیک">
                     <button class="quality-btn active" data-quality="high" type="button">بالا</button>
@@ -142,13 +156,7 @@
                 </div>
             </div>
 
-            <div class="controls-hint">
-                <span>چپ / راست: لاین</span>
-                <span>•</span>
-                <span>بالا: پرش</span>
-                <span>•</span>
-                <span>پایین: سر خوردن</span>
-            </div>
+            <p id="start-quote" class="mini-quote">«آزادی و دادگری پایه جاودانگی یک ملت است.» — کوروش کبیر</p>
         </div>
     </div>
 
