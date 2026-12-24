@@ -12,9 +12,9 @@
     const SEGMENT_COUNT = 8;
 
     const QUALITY_PRESETS = {
-        high:      { maxDpr: 1.75, shadowSize: 1024, shadows: true, fogDensity: 0.0088, dustRate: 0.07, embers: 45, pointLights: 2 },
-        ultra:     { maxDpr: 2.25, shadowSize: 2048, shadows: true, fogDensity: 0.0076, dustRate: 0.045, embers: 80, pointLights: 3 },
-        cinematic: { maxDpr: 2.5,  shadowSize: 2048, shadows: true, fogDensity: 0.0068, dustRate: 0.032, embers: 110, pointLights: 3 }
+        high:      { maxDpr: 1.5,  shadowSize: 1024, shadows: true, fogDensity: 0.0088, dustRate: 0.09, embers: 36, pointLights: 1 },
+        ultra:     { maxDpr: 1.75, shadowSize: 1024, shadows: true, fogDensity: 0.0076, dustRate: 0.065, embers: 54, pointLights: 1 },
+        cinematic: { maxDpr: 2.0,  shadowSize: 2048, shadows: true, fogDensity: 0.0068, dustRate: 0.045, embers: 80, pointLights: 2 }
     };
 
     const POWERUP_DURATIONS = {
@@ -117,18 +117,18 @@
     }
 
     function loadQuality() {
-        let q = localStorage.getItem("pr3d_ultra_quality") || "ultra";
+        let q = localStorage.getItem("pr3d_v21_quality") || "high";
         if (bridge && typeof bridge.getQualityPreset === "function") {
             try {
                 const nq = bridge.getQualityPreset();
                 if (QUALITY_PRESETS[nq]) q = nq;
             } catch (_) {}
         }
-        return QUALITY_PRESETS[q] ? q : "ultra";
+        return QUALITY_PRESETS[q] ? q : "high";
     }
 
     function saveQuality(q) {
-        localStorage.setItem("pr3d_ultra_quality", q);
+        localStorage.setItem("pr3d_v21_quality", q);
         if (bridge && typeof bridge.saveQualityPreset === "function") {
             try { bridge.saveQualityPreset(q); } catch (_) {}
         }
@@ -211,7 +211,7 @@
     let score = 0;
     let distance = 0;
     let runCoins = 0;
-    let speed = 20;
+    let speed = 31;
     let timeElapsed = 0;
     let shakePower = 0;
     let slowMoTimer = 0;
@@ -240,7 +240,7 @@
 
     // Spawn tracking
     let spawnDistAccum = 0;
-    let nextWaveSpacing = 22;
+    let nextWaveSpacing = 28;
     let segmentIndexCounter = 0;
 
     // Collections
@@ -291,12 +291,12 @@
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = QUALITY_PRESETS[currentQuality].shadowSize;
     sunLight.shadow.mapSize.height = QUALITY_PRESETS[currentQuality].shadowSize;
-    sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 110;
-    sunLight.shadow.camera.left = -18;
-    sunLight.shadow.camera.right = 18;
-    sunLight.shadow.camera.top = 28;
-    sunLight.shadow.camera.bottom = -18;
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 68;
+    sunLight.shadow.camera.left = -10;
+    sunLight.shadow.camera.right = 10;
+    sunLight.shadow.camera.top = 18;
+    sunLight.shadow.camera.bottom = -8;
     sunLight.shadow.bias = -0.0004;
     scene.add(sunLight);
 
@@ -310,10 +310,10 @@
     fillLight.position.set(-12, 9, 20);
     scene.add(fillLight);
 
-    // Reusable dynamic fire altar point lights
+    // Single pooled dynamic fire altar point light (cuts mobile WebGL shader cost)
     const fireLights = [];
-    for (let i = 0; i < 3; i++) {
-        const pl = new THREE.PointLight(0xFF932B, 0, 18, 1.7);
+    for (let i = 0; i < 1; i++) {
+        const pl = new THREE.PointLight(0xFF932B, 0, 16, 1.8);
         pl.position.set(0, -100, 0);
         scene.add(pl);
         fireLights.push(pl);
@@ -460,12 +460,13 @@
     loadingManager.onLoad = () => {
         loadingBar.style.width = "100%";
         loadingPct.textContent = "۱۰۰٪";
+        try { renderer.compile(scene, camera); } catch (_) {}
         setTimeout(() => {
             loadingScreen.classList.add("hidden");
             startScreen.classList.remove("hidden");
             state = "menu";
             updateStartBanner();
-        }, 260);
+        }, 220);
     };
 
     // Fallback safety timer in case cached textures finish before listener
@@ -583,8 +584,8 @@
 
         const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 8.2, 20), matColumn);
         shaft.position.y = 5.15;
-        shaft.castShadow = true;
-        shaft.receiveShadow = true;
+        shaft.castShadow = false;
+        shaft.receiveShadow = false;
         g.add(shaft);
 
         const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.48, 0.55, 14), matGlazed);
@@ -611,7 +612,7 @@
     function createBannerMesh() {
         const geo = new THREE.PlaneGeometry(1.35, 3.3, 6, 12);
         const mesh = new THREE.Mesh(geo, matBanner);
-        mesh.castShadow = true;
+        mesh.castShadow = false;
         const basePos = new Float32Array(geo.attributes.position.array);
         animatedBanners.push({ mesh, basePos, phase: Math.random() * Math.PI * 2 });
         return mesh;
@@ -645,7 +646,7 @@
         const pierGeo = new THREE.BoxGeometry(2.3, 12.2, 2.6);
         const pierL = new THREE.Mesh(pierGeo, matWall);
         pierL.position.set(-TRACK_WIDTH / 2 - 1.65, 6.1, 0);
-        pierL.castShadow = true;
+        pierL.castShadow = false;
         g.add(pierL);
 
         const pierR = pierL.clone();
@@ -655,7 +656,7 @@
         // Monumental glazed lintel beam spanning the entire road
         const lintel = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH + 6.4, 2.5, 2.9), matGlazed);
         lintel.position.set(0, 12.1, 0);
-        lintel.castShadow = true;
+        lintel.castShadow = false;
         g.add(lintel);
 
         const cornice = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH + 7.2, 0.45, 3.25), matGold);
@@ -694,7 +695,7 @@
         const wallGeo = new THREE.BoxGeometry(1.2, 1.65, SEGMENT_LEN);
         const wallL = new THREE.Mesh(wallGeo, matWall);
         wallL.position.set(-TRACK_WIDTH / 2 - 0.6, 0.82, 0);
-        wallL.receiveShadow = true;
+        wallL.receiveShadow = false;
         seg.add(wallL);
 
         const wallR = wallL.clone();
@@ -1201,7 +1202,7 @@
         if (state !== "playing" || stumbleActive) return;
         if (targetLane > 0) {
             targetLane--;
-            laneBank = -0.36;
+            laneBank = -0.44;
             playSfx("lane", 0.55);
         }
     }
@@ -1210,7 +1211,7 @@
         if (state !== "playing" || stumbleActive) return;
         if (targetLane < 2) {
             targetLane++;
-            laneBank = 0.36;
+            laneBank = 0.44;
             playSfx("lane", 0.55);
         }
     }
@@ -1221,18 +1222,18 @@
             isJumping = true;
             isSliding = false;
             slideTimer = 0;
-            playerVelY = 13.0;
-            squashY = 1.24;
+            playerVelY = 15.4;
+            squashY = 1.22;
             playSfx("jump", 0.6);
         }
     }
 
     function doSlide() {
         if (state !== "playing" || stumbleActive) return;
-        if (isJumping) playerVelY = -19;
+        if (isJumping) playerVelY = -26;
         isSliding = true;
-        slideTimer = 0.64;
-        squashY = 0.66;
+        slideTimer = 0.48;
+        squashY = 0.64;
         playSfx("slide", 0.62);
     }
 
@@ -1314,11 +1315,11 @@
 
     function resetRunState() {
         clearEntities();
-        score = 0; distance = 0; runCoins = 0; speed = 20;
+        score = 0; distance = 0; runCoins = 0; speed = 31;
         shakePower = 0; slowMoTimer = 0; stumbleActive = false; crashTimer = 0;
         comboCount = 0; comboTimer = 0;
         magnetTimer = 0; shieldTimer = 0; doubleTimer = 0;
-        spawnDistAccum = 0; nextWaveSpacing = 21;
+        spawnDistAccum = 0; nextWaveSpacing = 28;
 
         targetLane = 1; playerX = 0; playerY = 0; playerVelY = 0;
         isJumping = false; isSliding = false; slideTimer = 0;
@@ -1446,10 +1447,12 @@
     //  Main Animation Loop
     // =========================================================================
     let lastFrameTime = performance.now();
+    let frameCount = 0;
 
     function animate(now) {
         requestAnimationFrame(animate);
-        let rawDt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+        frameCount++;
+        let rawDt = Math.min(0.04, Math.max(0.001, (now - lastFrameTime) / 1000));
         lastFrameTime = now;
 
         // Impact slow-motion scaling
@@ -1476,10 +1479,12 @@
         // Drift sunset cloud dome
         if (cloudMesh && state !== "paused") cloudMesh.rotation.y += dt * 0.008;
 
-        // Flutter hanging banners (vertex wave animation)
-        if (state !== "paused") {
+        // Flutter hanging banners (throttled every 2nd frame & frustum distance culled)
+        if (state !== "paused" && (frameCount & 1) === 0) {
             for (let b = 0; b < animatedBanners.length; b++) {
                 const bn = animatedBanners[b];
+                const wpZ = bn.mesh.parent && bn.mesh.parent.parent ? bn.mesh.parent.parent.position.z : 0;
+                if (wpZ < -125 || wpZ > 22) continue;
                 const pos = bn.mesh.geometry.attributes.position;
                 const arr = pos.array;
                 const base = bn.basePos;
@@ -1492,8 +1497,8 @@
             }
         }
 
-        // Animate Immortal Guard cape wave
-        {
+        // Animate Immortal Guard cape wave (throttled every 2nd frame)
+        if ((frameCount & 1) === 0) {
             const pos = player.cape.geometry.attributes.position;
             const arr = pos.array;
             const base = player.capeBase;
@@ -1560,18 +1565,18 @@
                 }
 
                 const scoreMult = (doubleTimer > 0 ? 2 : 1) * (comboCount >= 4 ? Math.min(4, 1 + Math.floor(comboCount / 4) * 0.5) : 1);
-                speed = Math.min(42, speed + dt * 0.36);
+                speed = Math.min(64, speed + dt * 0.58);
                 distance += activeSpeed * dt;
-                score += activeSpeed * dt * 0.85 * scoreMult;
+                score += activeSpeed * dt * 0.78 * scoreMult;
 
-                // Lane interpolation & bank
-                playerX += (LANES[targetLane] - playerX) * Math.min(1, dt * 14);
-                laneBank += (0 - laneBank) * Math.min(1, dt * 8.5);
+                // Snappier lane interpolation & bank
+                playerX += (LANES[targetLane] - playerX) * Math.min(1, dt * 20);
+                laneBank += (0 - laneBank) * Math.min(1, dt * 10.5);
 
-                // Jump physics + landing dip
+                // Tight high-speed jump physics + landing dip
                 if (isJumping) {
                     playerY += playerVelY * dt;
-                    playerVelY -= 32.5 * dt;
+                    playerVelY -= 45.0 * dt;
                     if (playerY <= 0) {
                         playerY = 0; playerVelY = 0; isJumping = false;
                         squashY = 0.78; cameraDip = -0.35;
@@ -1587,8 +1592,8 @@
                 }
                 squashY += (1 - squashY) * Math.min(1, dt * 12);
 
-                // Procedural running stride + stone footsteps
-                const stride = timeElapsed * (10.5 + speed * 0.25);
+                // Energetic running stride matched to faster ground speed
+                const stride = timeElapsed * (13.5 + speed * 0.28);
                 if (isSliding) {
                     player.bodyPivot.rotation.x = 1.08;
                     player.bodyPivot.position.y = -0.46;
@@ -1611,8 +1616,8 @@
 
                     footstepTimer -= dt;
                     if (footstepTimer <= 0) {
-                        footstepTimer = Math.max(0.22, 0.36 - speed * 0.004);
-                        playSfx("footstep", 0.22);
+                        footstepTimer = Math.max(0.16, 0.30 - speed * 0.003);
+                        playSfx("footstep", 0.2);
                     }
                 }
 
@@ -1636,7 +1641,7 @@
                 spawnDistAccum += activeSpeed * dt;
                 if (spawnDistAccum >= nextWaveSpacing) {
                     spawnDistAccum = 0;
-                    nextWaveSpacing = Math.max(15.5, 23.5 - speed * 0.22 + (Math.random() - 0.5) * 3.5);
+                    nextWaveSpacing = Math.max(21.0, 29.0 - speed * 0.14 + (Math.random() - 0.5) * 4.0);
                     spawnWave();
                 }
 
@@ -1786,7 +1791,7 @@
         }
 
         // Dynamic camera FOV warp, lane bank tilt, landing dip & shake
-        const targetFov = 62 + Math.max(0, (speed - 20) * 0.52);
+        const targetFov = 63 + Math.max(0, (speed - 31) * 0.36);
         camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 4.2);
         camera.updateProjectionMatrix();
 
@@ -1800,7 +1805,7 @@
         camera.lookAt(playerX * 0.26, 2.0 + playerY * 0.14, -18);
 
         renderer.render(scene, camera);
-        drawSpeedLines(Math.max(0, (speed - 26) / 15));
+        drawSpeedLines(Math.max(0, (speed - 36) / 22));
     }
 
     // Boot
