@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#1B3A6B">
+    <title>دونده پارسی — نسخه اولترا</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <canvas id="game-canvas"></canvas>
+    <canvas id="speed-overlay" aria-hidden="true"></canvas>
+
+    <!-- Loading Screen while high-res PBR textures load -->
+    <div id="screen-loading" class="overlay loading-overlay">
+        <div class="panel loading-panel">
+            <div class="emblem" aria-hidden="true">
+                <svg viewBox="0 0 120 56" width="118" height="55">
+                    <path d="M60 22 L10 12 L16 22 L42 28 L18 33 L26 41 L60 34 L94 41 L102 33 L78 28 L104 22 L110 12 Z" fill="#2E8B8B" opacity="0.95"/>
+                    <path d="M60 19 L8 9 L14 16 L46 24 L74 24 L106 16 L112 9 Z" fill="#D4AF37"/>
+                    <circle cx="60" cy="24" r="9" fill="#1B3A6B" stroke="#D4AF37" stroke-width="3"/>
+                    <path d="M60 6 L63 13 L69 12 L64 17 L56 17 L51 12 L57 13 Z" fill="#D4AF37"/>
+                    <path d="M53 33 L49 50 L60 44 L71 50 L67 33 Z" fill="#D4AF37"/>
+                </svg>
+            </div>
+            <h1 class="title">دونده پارسی</h1>
+            <p class="loading-text">در حال آماده‌سازی تخت‌جمشید…</p>
+            <div class="progress-track">
+                <div id="loading-bar" class="progress-fill"></div>
+            </div>
+            <span id="loading-pct" class="loading-pct">۰٪</span>
+        </div>
+    </div>
+
+    <!-- Active Gameplay HUD -->
+    <div id="hud" class="hidden" aria-live="polite">
+        <div class="hud-top">
+            <div class="hud-stats">
+                <div class="stat-pill">
+                    <span class="stat-label">امتیاز</span>
+                    <span id="hud-score" class="stat-value">۰</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">بهترین</span>
+                    <span id="hud-best" class="stat-value gold">۰</span>
+                </div>
+                <div class="stat-pill coin-pill">
+                    <span class="coin-dot"></span>
+                    <span class="stat-label">دریک</span>
+                    <span id="hud-coins" class="stat-value gold">۰</span>
+                </div>
+                <div id="combo-pill" class="stat-pill combo-pill hidden">
+                    <span class="stat-label">کمبو</span>
+                    <span id="hud-combo" class="stat-value gold">×۱</span>
+                </div>
+            </div>
+
+            <div class="hud-actions">
+                <button id="btn-mute" class="icon-btn" type="button" title="قطع/وصل صدا" aria-label="قطع یا وصل صدا">
+                    <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </button>
+                <button id="btn-fps-toggle" class="icon-btn" type="button" title="نمایش FPS و Draw Calls" aria-label="نمایش نرخ فریم">
+                    <span id="fps-badge">FPS</span>
+                </button>
+                <button id="btn-pause" class="icon-btn" type="button" title="توقف" aria-label="توقف بازی">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                        <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                        <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Active Power-Up Timers -->
+        <div id="powerup-bar" class="powerup-bar">
+            <div id="pu-magnet" class="pu-chip hidden">
+                <span class="pu-icon">🧲</span>
+                <div class="pu-info">
+                    <span class="pu-name">مغناطیس طلا</span>
+                    <div class="pu-timer"><div id="pu-magnet-fill" class="pu-fill"></div></div>
+                </div>
+            </div>
+            <div id="pu-shield" class="pu-chip shield hidden">
+                <span class="pu-icon">🛡</span>
+                <div class="pu-info">
+                    <span class="pu-name">سپر جاویدان</span>
+                    <div class="pu-timer"><div id="pu-shield-fill" class="pu-fill"></div></div>
+                </div>
+            </div>
+            <div id="pu-double" class="pu-chip double hidden">
+                <span class="pu-icon">✦</span>
+                <div class="pu-info">
+                    <span class="pu-name">امتیاز ۲ برابر</span>
+                    <div class="pu-timer"><div id="pu-double-fill" class="pu-fill"></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="screen-start" class="overlay hidden">
+        <div class="panel start-panel">
+            <div class="emblem" aria-hidden="true">
+                <svg viewBox="0 0 120 56" width="124" height="58">
+                    <path d="M60 22 L10 12 L16 22 L42 28 L18 33 L26 41 L60 34 L94 41 L102 33 L78 28 L104 22 L110 12 Z" fill="#2E8B8B" opacity="0.95"/>
+                    <path d="M60 19 L8 9 L14 16 L46 24 L74 24 L106 16 L112 9 Z" fill="#D4AF37"/>
+                    <circle cx="60" cy="24" r="9" fill="#1B3A6B" stroke="#D4AF37" stroke-width="3"/>
+                    <path d="M60 6 L63 13 L69 12 L64 17 L56 17 L51 12 L57 13 Z" fill="#D4AF37"/>
+                    <path d="M53 33 L49 50 L60 44 L71 50 L67 33 Z" fill="#D4AF37"/>
+                </svg>
+            </div>
+
+            <div class="edition-tag">نسخه اولترا PBR</div>
+            <h1 class="title">دونده پارسی</h1>
+            <p class="subtitle">جاودانان تخت‌جمشید</p>
+
+            <div class="best-banner">
+                <span>بهترین:</span>
+                <strong id="start-best">۰</strong>
+                <span class="sep">|</span>
+                <span>دریک کل:</span>
+                <strong id="start-total-coins">۰</strong>
+            </div>
+
+            <button id="btn-start" class="btn-primary" type="button">شروع</button>
+
+            <div class="quality-section">
+                <span class="quality-title">کیفیت گرافیک</span>
+                <div class="quality-group" role="group" aria-label="انتخاب کیفیت گرافیک">
+                    <button class="quality-btn" data-quality="high" type="button">بالا</button>
+                    <button class="quality-btn active" data-quality="ultra" type="button">اولترا</button>
+                    <button class="quality-btn" data-quality="cinematic" type="button">سینمایی</button>
+                </div>
+            </div>
+
+            <div class="controls-hint">
+                <span>چپ / راست: لاین</span>
+                <span>•</span>
+                <span>بالا: پرش</span>
+                <span>•</span>
+                <span>پایین: سر خوردن</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="screen-pause" class="overlay hidden">
+        <div class="panel">
+            <h2 class="panel-title">توقف بازی</h2>
+            <p class="panel-sub">سرباز جاویدان منتظر فرمان شماست</p>
+            <div class="btn-stack">
+                <button id="btn-resume" class="btn-primary" type="button">ادامه</button>
+                <button id="btn-pause-home" class="btn-secondary" type="button">صفحه شروع</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="screen-gameover" class="overlay hidden">
+        <div class="panel gameover-panel">
+            <h2 class="panel-title">پایان دویدن</h2>
+            <p id="gameover-badge" class="new-record hidden">رکورد جدید!</p>
+
+            <div class="result-grid">
+                <div class="result-card">
+                    <span class="result-label">امتیاز نهایی</span>
+                    <span id="go-score" class="result-value">۰</span>
+                </div>
+                <div class="result-card">
+                    <span class="result-label">بهترین امتیاز</span>
+                    <span id="go-best" class="result-value gold">۰</span>
+                </div>
+                <div class="result-card full">
+                    <span class="result-label">دریک‌های جمع‌شده</span>
+                    <span id="go-coins" class="result-value gold">۰</span>
+                </div>
+            </div>
+
+            <div class="btn-stack">
+                <button id="btn-restart" class="btn-primary" type="button">دوباره</button>
+                <button id="btn-home" class="btn-secondary" type="button">صفحه شروع</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="three.min.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>

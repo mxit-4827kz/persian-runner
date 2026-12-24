@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer golden decorative ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="2.5"
+        android:pathData="M54,18 A36,36 0 1,1 53.9,18 Z" />
+
+    <!-- Stylized Faravahar / winged sun emblem -->
+    <path
+        android:fillColor="#2E8B8B"
+        android:pathData="M54,48 L22,42 L26,50 L44,54 L28,57 L34,63 L54,58 L74,63 L80,57 L64,54 L82,50 L86,42 Z" />
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M54,46 L20,40 L24,45 L48,50 L60,50 L84,45 L88,40 Z" />
+
+    <!-- Central golden ring -->
+    <path
+        android:fillColor="#1B3A6B"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="3.5"
+        android:pathData="M54,44 A10,10 0 1,1 53.9,44 Z" />
+
+    <!-- Inner Persepolis crown / sun disk -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M54,30 L57,37 L63,36 L58,41 L54,42 L50,41 L45,36 L51,37 Z" />
+
+    <!-- Tail feathers -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M48,62 L44,77 L54,72 L64,77 L60,62 Z" />
+    <path
+        android:fillColor="#2E8B8B"
+        android:pathData="M50,64 L48,74 L54,70 L60,74 L58,64 Z" />
+</vector>

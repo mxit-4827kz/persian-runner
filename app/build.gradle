@@ -7,23 +7,22 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.persianrunner'
+        applicationId "com.persianrunner"
         minSdk 24
         targetSdk 34
-        versionCode 3
-        versionName '1.2'
-    }
-
-    buildFeatures {
-        buildConfig false
+        versionCode 5
+        versionName "2.0.0-Ultra"
     }
 
     buildTypes {
         debug {
             minifyEnabled false
+            debuggable true
         }
         release {
             minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
@@ -31,7 +30,19 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    packaging {
+        resources {
+            excludes += '/META-INF/{AL2.0,LGPL2.1}'
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
 }
 
 dependencies {
+    // Pure Java Android wrapper with zero AndroidX dependencies for minimal APK size
 }
