@@ -12,10 +12,13 @@
     const SEGMENT_COUNT = 8;
 
     const QUALITY_PRESETS = {
-        high:      { maxDpr: 1.5,  shadowSize: 1024, shadows: true, fogDensity: 0.0086, dustRate: 0.09, embers: 36 },
-        ultra:     { maxDpr: 1.75, shadowSize: 1024, shadows: true, fogDensity: 0.0074, dustRate: 0.065, embers: 52 },
-        cinematic: { maxDpr: 2.0,  shadowSize: 2048, shadows: true, fogDensity: 0.0066, dustRate: 0.045, embers: 76 }
+        smooth:   { maxDpr: 1.0,  shadowSize: 512,  shadows: false, fogDensity: 0.0082, dustRate: 0.11, embers: 36 },
+        balanced: { maxDpr: 1.25, shadowSize: 1024, shadows: true,  fogDensity: 0.0074, dustRate: 0.08, embers: 48 },
+        ultra:    { maxDpr: 1.5,  shadowSize: 1024, shadows: true,  fogDensity: 0.0066, dustRate: 0.055, embers: 68 }
     };
+    let dynamicDprScale = 1.0;
+    let govTimer = 0;
+    let govFrames = 0;
 
     const DIFFICULTY_PRESETS = {
         easy: { label: "راحت", baseSpeed: 26, topSpeed: 48, ramp: 0.40, trainChance: 0.24, scoreMult: 1.0, waveMin: 24.5, waveBase: 32.0 },
@@ -58,6 +61,7 @@
     const hudComboEl = document.getElementById("hud-combo");
     const trainWarningEl = document.getElementById("train-warning");
     const fpsBadgeEl = document.getElementById("fps-badge");
+    const hitVignetteEl = document.getElementById("hit-vignette");
 
     const puMagnetEl = document.getElementById("pu-magnet");
     const puMagnetFill = document.getElementById("pu-magnet-fill");
@@ -142,18 +146,18 @@
     }
 
     function loadQuality() {
-        let q = localStorage.getItem("pr3d_v3_quality") || "high";
+        let q = localStorage.getItem("pr3d_v4_quality") || "smooth";
         if (bridge && typeof bridge.getQualityPreset === "function") {
             try {
                 const nq = bridge.getQualityPreset();
                 if (QUALITY_PRESETS[nq]) q = nq;
             } catch (_) {}
         }
-        return QUALITY_PRESETS[q] ? q : "high";
+        return QUALITY_PRESETS[q] ? q : "smooth";
     }
 
     function saveQuality(q) {
-        localStorage.setItem("pr3d_v3_quality", q);
+        localStorage.setItem("pr3d_v4_quality", q);
         if (bridge && typeof bridge.saveQualityPreset === "function") {
             try { bridge.saveQualityPreset(q); } catch (_) {}
         }
@@ -234,19 +238,21 @@
     function triggerIntroVoice() {
         if (introStartedSpeech || isMuted) return;
         introStartedSpeech = true;
-        try { introAudio.play().catch(() => {}); } catch (_) {}
-        if (bridge && typeof bridge.speakIntro === "function") {
-            try { bridge.speakIntro(); } catch (_) {}
+        if (bridge && typeof bridge.playIntroVoice === "function") {
+            try { bridge.playIntroVoice(); } catch (_) {}
+        } else {
+            try { introAudio.play().catch(() => {}); } catch (_) {}
         }
     }
 
+    let introVoiceDoneFlag = false;
     function finishIntro() {
         if (introDone) return;
         introDone = true;
         if (introTimer) { clearTimeout(introTimer); introTimer = null; }
         try { introAudio.pause(); } catch (_) {}
-        if (bridge && typeof bridge.stopSpeech === "function") {
-            try { bridge.stopSpeech(); } catch (_) {}
+        if (bridge && typeof bridge.stopIntroVoice === "function") {
+            try { bridge.stopIntroVoice(); } catch (_) {}
         }
         introScreen.classList.add("hidden");
         startScreen.classList.remove("hidden");
@@ -256,14 +262,16 @@
         updateStartBanner();
     }
 
-    window.onIntroSpeechDone = () => {
+    window.onIntroVoiceComplete = () => {
+        introVoiceDoneFlag = true;
         if (assetsReady && !introDone) {
-            setTimeout(finishIntro, 350);
+            setTimeout(finishIntro, 250);
         }
     };
 
     introAudio.addEventListener("ended", () => {
-        if (assetsReady && !introDone && (!bridge || typeof bridge.speakIntro !== "function")) {
+        introVoiceDoneFlag = true;
+        if (assetsReady && !introDone && (!bridge || typeof bridge.playIntroVoice !== "function")) {
             finishIntro();
         }
     });
@@ -285,7 +293,7 @@
     let currentQuality = loadQuality();
     let currentDiff = localStorage.getItem("pr3d_diff") || "hard";
     if (!DIFFICULTY_PRESETS[currentDiff]) currentDiff = "hard";
-    let debugMode = 0;
+    let debugMode = 2;
 
     let bestScore = loadBestScore();
     let totalCoins = loadTotalCoins();
@@ -353,8 +361,8 @@
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = QUALITY_PRESETS[currentQuality].shadows;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xC97C56);
@@ -373,29 +381,26 @@
     sunLight.shadow.mapSize.width = QUALITY_PRESETS[currentQuality].shadowSize;
     sunLight.shadow.mapSize.height = QUALITY_PRESETS[currentQuality].shadowSize;
     sunLight.shadow.camera.near = 4;
-    sunLight.shadow.camera.far = 66;
-    sunLight.shadow.camera.left = -10;
-    sunLight.shadow.camera.right = 10;
-    sunLight.shadow.camera.top = 18;
-    sunLight.shadow.camera.bottom = -8;
-    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.camera.far = 52;
+    sunLight.shadow.camera.left = -9;
+    sunLight.shadow.camera.right = 9;
+    sunLight.shadow.camera.top = 16;
+    sunLight.shadow.camera.bottom = -6;
+    sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0xFFAE52, 0.9);
+    const rimLight = new THREE.DirectionalLight(0xFFB55A, 1.0);
     rimLight.position.set(-10, 12, -24);
     scene.add(rimLight);
 
-    // Single pooled dynamic point light (huge FPS win on mobile WebGL)
-    const fireLight = new THREE.PointLight(0xFF962E, 0, 16, 1.8);
-    fireLight.position.set(0, -100, 0);
-    scene.add(fireLight);
+    // Zero dynamic PointLights: massive forward-rendering FPS boost on mobile WebView!
 
     // =========================================================================
     //  Load High-Resolution 2K PBR Textures
     // =========================================================================
     const loadingManager = new THREE.LoadingManager();
     const texLoader = new THREE.TextureLoader(loadingManager);
-    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
+    const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
 
     function loadTex(url, rx = 1, ry = 1, isColor = true) {
         const t = texLoader.load(url);
@@ -512,9 +517,15 @@
         loadingBar.style.width = "100%";
         loadingPct.textContent = "۱۰۰٪";
         try { renderer.compile(scene, camera); } catch (_) {}
-        triggerIntroVoice();
-        // Hold Afarideh logo screen briefly for voiceover, then smoothly transition
-        introTimer = setTimeout(finishIntro, 4200);
+        if (bridge && typeof bridge.isIntroVoiceFinished === "function" && bridge.isIntroVoiceFinished()) {
+            introVoiceDoneFlag = true;
+        }
+        if (!introVoiceDoneFlag) {
+            triggerIntroVoice();
+            introTimer = setTimeout(finishIntro, 6500);
+        } else {
+            introTimer = setTimeout(finishIntro, 800);
+        }
     };
 
     setTimeout(() => {
@@ -557,9 +568,21 @@
         const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
             map: TEX.sunGlow, transparent: true, fog: false, depthWrite: false, blending: THREE.AdditiveBlending
         }));
-        sunSprite.scale.set(80, 80, 1);
+        sunSprite.scale.set(88, 88, 1);
         sunSprite.position.set(18, 25, -185);
         scene.add(sunSprite);
+
+        // Dramatic golden sunset god-ray shafts (zero light cost!)
+        const rayMat = new THREE.MeshBasicMaterial({
+            color: 0xFFE29A, transparent: true, opacity: 0.085,
+            blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+        });
+        for (let r = 0; r < 3; r++) {
+            const ray = new THREE.Mesh(new THREE.PlaneGeometry(16, 130), rayMat);
+            ray.position.set(-10 + r * 18, 34, -158);
+            ray.rotation.z = -0.3 + r * 0.1;
+            scene.add(ray);
+        }
 
         const fara = new THREE.Sprite(new THREE.SpriteMaterial({
             map: TEX.faravahar, transparent: true, fog: false, depthWrite: false, opacity: 0.85
@@ -867,6 +890,14 @@
                     lamp.scale.set(1.95, 1.95, 1);
                     lamp.position.set(hx, 2.05, carLen * 0.5 + 0.45);
                     car.add(lamp);
+
+                    const cone = new THREE.Mesh(
+                        new THREE.ConeGeometry(1.15, 7.5, 10, 1, true),
+                        new THREE.MeshBasicMaterial({ color: 0xFFB84D, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+                    );
+                    cone.rotation.x = -Math.PI / 2;
+                    cone.position.set(hx, 1.55, carLen * 0.5 + 4.1);
+                    car.add(cone);
                 });
             }
 
@@ -1044,9 +1075,9 @@
     // =========================================================================
     function applyQuality(q) {
         if (!QUALITY_PRESETS[q]) return;
-        currentQuality = q; saveQuality(q);
+        currentQuality = q; dynamicDprScale = 1.0; saveQuality(q);
         const cfg = QUALITY_PRESETS[q];
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxDpr));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxDpr) * dynamicDprScale);
         renderer.setSize(window.innerWidth, window.innerHeight, false);
         renderer.shadowMap.enabled = cfg.shadows;
         sunLight.castShadow = cfg.shadows;
@@ -1165,7 +1196,7 @@
         player.root.position.set(0, 0, 0); player.root.rotation.set(0, 0, 0);
         player.bodyPivot.position.set(0, 0, 0); player.bodyPivot.rotation.set(0, 0, 0); player.bodyPivot.scale.set(1, 1, 1);
         player.shieldAura.visible = false;
-        fireLight.intensity = 0;
+        if (hitVignetteEl) hitVignetteEl.style.opacity = "0";
         trainWarningEl.classList.add("hidden");
         updateHud();
     }
@@ -1251,6 +1282,26 @@
             fpsValue = Math.round(fpsFrames / fpsAccum); fpsFrames = 0; fpsAccum = 0;
             if (debugMode === 1) fpsBadgeEl.textContent = `${fpsValue} FPS`;
             else if (debugMode === 2) fpsBadgeEl.textContent = `${fpsValue}F | ${renderer.info.render.calls}DC`;
+        }
+
+        // Adaptive Dynamic Resolution Scaling (Locked 60 FPS Governor)
+        if (state === "playing") {
+            govFrames++; govTimer += rawDt;
+            if (govTimer >= 1.25) {
+                const avgFps = govFrames / govTimer;
+                govFrames = 0; govTimer = 0;
+                const cfgNow = QUALITY_PRESETS[currentQuality];
+                const baseDpr = Math.min(window.devicePixelRatio || 1, cfgNow.maxDpr);
+                if (avgFps < 48 && dynamicDprScale > 0.72) {
+                    dynamicDprScale = Math.max(0.72, dynamicDprScale - 0.14);
+                    renderer.setPixelRatio(Math.max(0.65, baseDpr * dynamicDprScale));
+                    renderer.setSize(window.innerWidth, window.innerHeight, false);
+                } else if (avgFps > 57 && dynamicDprScale < 1.0) {
+                    dynamicDprScale = Math.min(1.0, dynamicDprScale + 0.08);
+                    renderer.setPixelRatio(baseDpr * dynamicDprScale);
+                    renderer.setSize(window.innerWidth, window.innerHeight, false);
+                }
+            }
         }
 
         const cfg = QUALITY_PRESETS[currentQuality];
@@ -1362,7 +1413,6 @@
             }
 
             const pHalfW = 0.34, pMinY = playerY, pMaxY = playerY + (isSliding ? 0.9 : 2.0);
-            fireLight.intensity = 0;
 
             // Update oncoming Sasanian Trains
             for (let i = activeTrains.length - 1; i >= 0; i--) {
@@ -1383,6 +1433,7 @@
                             scene.remove(tr.mesh); activeTrains.splice(i, 1); continue;
                         } else {
                             stumbleActive = true; crashTimer = 0.62; slowMoTimer = 0.28; shakePower = 0.9;
+                            if (hitVignetteEl) { hitVignetteEl.style.opacity = "0.9"; setTimeout(() => { hitVignetteEl.style.opacity = "0"; }, 280); }
                             playSfx("crash", 0.92);
                         }
                     }
@@ -1397,10 +1448,7 @@
                 if (o.isFire && o.flameSprite) {
                     const fl = 0.9 + Math.sin(timeElapsed * 18 + i) * 0.14;
                     o.flameSprite.scale.set(1.65 * fl, 1.9 * fl, 1);
-                    if (fireLight.intensity === 0 && o.mesh.position.z > -42 && o.mesh.position.z < 6) {
-                        fireLight.position.set(o.mesh.position.x, 2.0, o.mesh.position.z);
-                        fireLight.intensity = 3.0 + Math.sin(timeElapsed * 24 + i) * 0.55;
-                    }
+                    // Pure additive flame sprite glow (0 PointLight cost)
                 }
                 if (!stumbleActive && Math.abs(o.mesh.position.z) < (o.hitHalfZ + 0.34)) {
                     if (Math.abs(playerX - o.mesh.position.x) < (o.hitHalfW + pHalfW) && pMaxY > o.hitMinY && pMinY < o.hitMaxY) {
@@ -1409,7 +1457,9 @@
                             spawnBurst(o.mesh.position, 0x4FD1C5, 16); playSfx("powerup", 0.72, 0.72);
                             scene.remove(o.mesh); activeObstacles.splice(i, 1); continue;
                         } else {
-                            stumbleActive = true; crashTimer = 0.62; slowMoTimer = 0.28; shakePower = 0.85; playSfx("crash", 0.9);
+                            stumbleActive = true; crashTimer = 0.62; slowMoTimer = 0.28; shakePower = 0.85;
+                            if (hitVignetteEl) { hitVignetteEl.style.opacity = "0.9"; setTimeout(() => { hitVignetteEl.style.opacity = "0"; }, 280); }
+                            playSfx("crash", 0.9);
                         }
                     }
                 }

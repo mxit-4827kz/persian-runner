@@ -4,10 +4,10 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -20,21 +20,17 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
-import java.util.Locale;
-
-public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
+public class MainActivity extends Activity {
 
     private static final String PREFS_NAME = "persian_runner_prefs";
     private static final String KEY_BEST_SCORE = "best_score";
     private static final String KEY_TOTAL_COINS = "total_coins";
-    private static final String KEY_QUALITY = "quality_preset";
-    private static final String INTRO_PHRASE = "ساخته شده توسط امیرحسین آفریده";
+    private static final String KEY_QUALITY = "quality_preset_v4";
 
     private WebView webView;
     private SharedPreferences prefs;
-    private TextToSpeech tts;
-    private boolean ttsReady = false;
-    private boolean pendingIntroSpeak = false;
+    private MediaPlayer introPlayer;
+    private boolean introVoiceFinished = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -42,12 +38,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         super.onCreate(savedInstanceState);
 
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-
-        try {
-            tts = new TextToSpeech(this, this);
-        } catch (Throwable ignored) {
-            tts = null;
-        }
 
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -108,63 +98,69 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
         if (savedInstanceState == null) {
             webView.loadUrl("file:///android_asset/index.html");
+            playNativeIntroVoice();
         } else {
             webView.restoreState(savedInstanceState);
         }
     }
 
-    @Override
-    public void onInit(int status) {
-        if (status == TextToSpeech.SUCCESS && tts != null) {
-            try {
-                int res = tts.setLanguage(new Locale("fa", "IR"));
-                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    res = tts.setLanguage(new Locale("fa"));
-                }
-                tts.setSpeechRate(0.92f);
-                tts.setPitch(0.96f);
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override
-                    public void onStart(String utteranceId) {}
-
-                    @Override
-                    public void onDone(String utteranceId) {
-                        notifyIntroDone();
-                    }
-
-                    @Override
-                    public void onError(String utteranceId) {
-                        notifyIntroDone();
-                    }
-                });
-                ttsReady = (res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED);
-                if (pendingIntroSpeak && ttsReady) {
-                    pendingIntroSpeak = false;
-                    doSpeakIntro();
-                } else if (pendingIntroSpeak) {
-                    pendingIntroSpeak = false;
-                }
-            } catch (Throwable ignored) {
-                ttsReady = false;
+    private void playNativeIntroVoice() {
+        runOnUiThread(() -> {
+            if (introPlayer != null) {
+                try {
+                    if (introPlayer.isPlaying()) return;
+                    introPlayer.release();
+                } catch (Throwable ignored) {}
+                introPlayer = null;
             }
+            introVoiceFinished = false;
+            try {
+                introPlayer = MediaPlayer.create(this, R.raw.intro_voice);
+                if (introPlayer == null) {
+                    notifyIntroVoiceComplete();
+                    return;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    introPlayer.setAudioAttributes(
+                            new AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_GAME)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                    );
+                }
+                introPlayer.setVolume(1.0f, 1.0f);
+                introPlayer.setOnCompletionListener(mp -> {
+                    releaseIntroPlayer();
+                    notifyIntroVoiceComplete();
+                });
+                introPlayer.setOnErrorListener((mp, what, extra) -> {
+                    releaseIntroPlayer();
+                    notifyIntroVoiceComplete();
+                    return true;
+                });
+                introPlayer.start();
+            } catch (Throwable ignored) {
+                releaseIntroPlayer();
+                notifyIntroVoiceComplete();
+            }
+        });
+    }
+
+    private void releaseIntroPlayer() {
+        if (introPlayer != null) {
+            try {
+                if (introPlayer.isPlaying()) introPlayer.stop();
+                introPlayer.release();
+            } catch (Throwable ignored) {}
+            introPlayer = null;
         }
     }
 
-    private void doSpeakIntro() {
-        if (!ttsReady || tts == null) return;
-        try {
-            Bundle params = new Bundle();
-            params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "afarideh_intro");
-            tts.speak(INTRO_PHRASE, TextToSpeech.QUEUE_FLUSH, params, "afarideh_intro");
-        } catch (Throwable ignored) {
-            notifyIntroDone();
-        }
-    }
-
-    private void notifyIntroDone() {
+    private void notifyIntroVoiceComplete() {
+        introVoiceFinished = true;
         runOnUiThread(() -> {
             if (webView != null) {
-                webView.evaluateJavascript("if (window.onIntroSpeechDone) window.onIntroSpeechDone();", null);
+                webView.evaluateJavascript("if (window.onIntroVoiceComplete) window.onIntroVoiceComplete();", null);
             }
         });
     }
@@ -205,8 +201,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override
     protected void onPause() {
         super.onPause();
-        if (tts != null) {
-            try { tts.stop(); } catch (Throwable ignored) {}
+        if (introPlayer != null) {
+            try {
+                if (introPlayer.isPlaying()) introPlayer.pause();
+            } catch (Throwable ignored) {}
         }
         if (webView != null) {
             webView.evaluateJavascript("if (window.onAndroidPause) window.onAndroidPause();", null);
@@ -219,6 +217,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     protected void onResume() {
         super.onResume();
         applyImmersiveMode();
+        if (introPlayer != null && !introVoiceFinished) {
+            try { introPlayer.start(); } catch (Throwable ignored) {}
+        }
         if (webView != null) {
             webView.resumeTimers();
             webView.onResume();
@@ -236,13 +237,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     @Override
     protected void onDestroy() {
-        if (tts != null) {
-            try {
-                tts.stop();
-                tts.shutdown();
-            } catch (Throwable ignored) {}
-            tts = null;
-        }
+        releaseIntroPlayer();
         if (webView != null) {
             webView.destroy();
             webView = null;
@@ -295,7 +290,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
         @JavascriptInterface
         public String getQualityPreset() {
-            return prefs.getString(KEY_QUALITY, "high");
+            return prefs.getString(KEY_QUALITY, "smooth");
         }
 
         @JavascriptInterface
@@ -306,23 +301,21 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
 
         @JavascriptInterface
-        public void speakIntro() {
+        public void playIntroVoice() {
+            playNativeIntroVoice();
+        }
+
+        @JavascriptInterface
+        public void stopIntroVoice() {
             runOnUiThread(() -> {
-                if (ttsReady) {
-                    doSpeakIntro();
-                } else {
-                    pendingIntroSpeak = true;
-                }
+                releaseIntroPlayer();
+                introVoiceFinished = true;
             });
         }
 
         @JavascriptInterface
-        public void stopSpeech() {
-            runOnUiThread(() -> {
-                if (tts != null) {
-                    try { tts.stop(); } catch (Throwable ignored) {}
-                }
-            });
+        public boolean isIntroVoiceFinished() {
+            return introVoiceFinished;
         }
     }
 }

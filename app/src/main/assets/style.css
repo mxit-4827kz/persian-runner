@@ -502,3 +502,13 @@ html, body {
 .result-value { font-size: 22px; font-weight: 800; color: #fff; }
 .result-value.gold { color: var(--gold-light); }
 .btn-stack { display: flex; flex-direction: column; gap: 9px; }
+
+#hit-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    opacity: 0;
+    background: radial-gradient(circle at center, rgba(255,80,40,0) 42%, rgba(200,32,24,0.68) 100%);
+    transition: opacity 0.14s ease;
+}
