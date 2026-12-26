@@ -12,9 +12,9 @@
     const SEGMENT_COUNT = 8;
 
     const QUALITY_PRESETS = {
-        smooth:   { maxDpr: 1.0,  minDprFloor: 0.85, shadowSize: 0, shadows: false, fogNear: 60, fogFar: 245, dustRate: 0.11,  embers: 36 },
-        balanced: { maxDpr: 1.2,  minDprFloor: 0.95, shadowSize: 0, shadows: false, fogNear: 64, fogFar: 260, dustRate: 0.08,  embers: 48 },
-        ultra:    { maxDpr: 1.35, minDprFloor: 1.0,  shadowSize: 0, shadows: false, fogNear: 68, fogFar: 275, dustRate: 0.055, embers: 68 }
+        smooth:   { maxDpr: 1.2,  minDprFloor: 0.95, shadowSize: 0, shadows: false, fogNear: 75, fogFar: 290, dustRate: 0.11,  embers: 36 },
+        balanced: { maxDpr: 1.35, minDprFloor: 1.05, shadowSize: 0, shadows: false, fogNear: 80, fogFar: 300, dustRate: 0.08,  embers: 48 },
+        ultra:    { maxDpr: 1.5,  minDprFloor: 1.15, shadowSize: 0, shadows: false, fogNear: 85, fogFar: 315, dustRate: 0.055, embers: 68 }
     };
     let dynamicDprScale = 1.0;
     let govTimer = 0;
@@ -404,7 +404,7 @@
     // =========================================================================
     const loadingManager = new THREE.LoadingManager();
     const texLoader = new THREE.TextureLoader(loadingManager);
-    const maxAniso = Math.min(2, renderer.capabilities.getMaxAnisotropy() || 1);
+    const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
 
     function loadTex(url, rx = 1, ry = 1, isColor = true) {
         const t = texLoader.load(url);
@@ -829,113 +829,301 @@
     }
 
     // =========================================================================
-    //  3D Immortal Guard matching official hero_runner.jpg palette
+    //  v10.0 Realistic Anatomical 3D Human Immortal Guard (~1:7 ratio, 2-segment limbs)
     // =========================================================================
     function buildImmortalGuard() {
         const root = new THREE.Group();
         const bodyPivot = new THREE.Group();
         root.add(bodyPivot);
 
-        // Deep lapis & cream pleated Persian tunic
-        const tunic = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 1.18, 14), matLapis);
-        tunic.position.y = 1.08; tunic.castShadow = false; bodyPivot.add(tunic);
+        const matSkin = new THREE.MeshLambertMaterial({ color: 0xD69C72, emissive: 0x26140A, emissiveIntensity: 0.25 });
+        const matHair = new THREE.MeshLambertMaterial({ color: 0x1A130F });
+        const matEye = new THREE.MeshBasicMaterial({ color: 0x15100C });
+        const matTrouser = new THREE.MeshLambertMaterial({ color: 0x252A36 });
+        const matLeather = new THREE.MeshLambertMaterial({ color: 0x5B3A23 });
+        const matCape = new THREE.MeshLambertMaterial({ color: 0x1B3E78, side: THREE.DoubleSide });
 
-        const skirtCream = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.56, 12), matCream);
-        skirtCream.position.set(0, 0.82, -0.05); bodyPivot.add(skirtCream);
+        // --- Pelvis / Hips & Layered Royal Pleated Skirt ---
+        const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.22, 12), matTrouser);
+        pelvis.position.y = 0.94;
+        bodyPivot.add(pelvis);
 
-        // Turquoise & gold lamellar chestplate (matching hero_runner.jpg!)
-        const armor = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.58, 0.44), matTurquoise);
-        armor.position.set(0, 1.4, 0.04); armor.castShadow = false; bodyPivot.add(armor);
+        const skirtOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.37, 0.56, 14, 1, true), matLapis);
+        skirtOuter.position.y = 0.72;
+        bodyPivot.add(skirtOuter);
 
-        const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), matGold);
-        medallion.rotation.x = Math.PI / 2; medallion.position.set(0, 1.42, -0.2); bodyPivot.add(medallion);
+        const skirtFront = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.29, 0.48, 10, 1, true, -0.7, 1.4), matCream);
+        skirtFront.position.set(0, 0.74, -0.02);
+        bodyPivot.add(skirtFront);
 
-        // Sculpted double-layer shoulder pauldrons with gold rivets
-        [-0.38, 0.38].forEach((px) => {
-            const p = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), matTurquoise);
-            p.position.set(px, 1.62, 0); bodyPivot.add(p);
-            const pTrim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 12), matGold);
-            pTrim.rotation.y = Math.PI / 2; pTrim.position.set(px, 1.61, 0); bodyPivot.add(pTrim);
+        // Royal leather/gold belt & buckle
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.215, 0.11, 14), matLeather);
+        belt.position.y = 0.99;
+        bodyPivot.add(belt);
+        const beltTrim = new THREE.Mesh(new THREE.TorusGeometry(0.218, 0.018, 6, 14), matGold);
+        beltTrim.rotation.x = Math.PI / 2;
+        beltTrim.position.y = 0.99;
+        bodyPivot.add(beltTrim);
+        const beltBuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.035, 10), matGold);
+        beltBuckle.rotation.x = Math.PI / 2;
+        beltBuckle.position.set(0, 0.99, -0.215);
+        bodyPivot.add(beltBuckle);
+
+        // --- Articulated Upper Torso Group (rotates/twists naturally at waist) ---
+        const torsoGroup = new THREE.Group();
+        torsoGroup.position.set(0, 1.0, 0);
+        bodyPivot.add(torsoGroup);
+
+        // Smooth anatomical LatheGeometry cuirass profile (athletic V-taper!)
+        const torsoPts = [
+            new THREE.Vector2(0.0, 0.0),
+            new THREE.Vector2(0.19, 0.02),
+            new THREE.Vector2(0.20, 0.16),
+            new THREE.Vector2(0.26, 0.36),
+            new THREE.Vector2(0.275, 0.48),
+            new THREE.Vector2(0.21, 0.56),
+            new THREE.Vector2(0.085, 0.60),
+            new THREE.Vector2(0.0, 0.61)
+        ];
+        const torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(torsoPts, 14), matTurquoise);
+        torsoMesh.scale.set(1.08, 1.0, 0.78);
+        torsoGroup.add(torsoMesh);
+
+        // Gold lamellar shoulder-to-chest straps
+        [-0.12, 0.12].forEach((sx) => {
+            const strap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.48, 0.045), matGold);
+            strap.position.set(sx, 0.32, -0.195);
+            strap.rotation.z = sx * -0.5;
+            torsoGroup.add(strap);
         });
-        // Gold rosette rim ring on cuirass
-        const chestRing = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 6, 14), matGold);
-        chestRing.position.set(0, 1.42, -0.23); bodyPivot.add(chestRing);
 
-        // Gold royal belt
-        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.43, 0.18, 14), matGold);
-        belt.position.y = 1.04; bodyPivot.add(belt);
+        // Gleaming 12-petal chest medallion rosette (front facing -Z)
+        const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.045, 12), matGold);
+        medallion.rotation.x = Math.PI / 2;
+        medallion.position.set(0, 0.36, -0.22);
+        torsoGroup.add(medallion);
+        const chestRing = new THREE.Mesh(new THREE.TorusGeometry(0.102, 0.015, 6, 12), matGold);
+        chestRing.position.set(0, 0.36, -0.242);
+        torsoGroup.add(chestRing);
+        const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.038, 0), matTurquoise);
+        chestGem.position.set(0, 0.36, -0.245);
+        torsoGroup.add(chestGem);
 
-        // Double-layered royal cape (lapis exterior with crimson-gold inner lining)
-        const capeGeo = new THREE.PlaneGeometry(0.7, 1.16, 4, 6);
-        const cape = new THREE.Mesh(capeGeo, new THREE.MeshLambertMaterial({ color: 0x1F4885, side: THREE.DoubleSide }));
-        cape.position.set(0, 1.18, 0.34); cape.rotation.x = 0.35;
-        bodyPivot.add(cape);
-        const capeTrim = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.09, 0.04), matGold);
-        capeTrim.position.set(0, 1.68, 0.2); bodyPivot.add(capeTrim);
+        // Broad rounded shoulder pauldrons
+        [-0.295, 0.295].forEach((px) => {
+            const p = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 10), matTurquoise);
+            p.scale.set(1.1, 0.82, 1.0);
+            p.position.set(px, 0.50, 0);
+            torsoGroup.add(p);
+            const pTrim = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.018, 6, 12), matGold);
+            pTrim.rotation.y = Math.PI / 2;
+            pTrim.position.set(px, 0.49, 0);
+            torsoGroup.add(pTrim);
+        });
 
-        // Head, braided beard & fluted golden crown with turquoise band
+        // Flowing Royal Cape anchored at shoulders
+        const capeGeo = new THREE.PlaneGeometry(0.58, 1.12, 4, 6);
+        const cape = new THREE.Mesh(capeGeo, matCape);
+        cape.position.set(0, 0.04, 0.26);
+        cape.rotation.x = 0.28;
+        torsoGroup.add(cape);
+        const capeClasp = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.045), matGold);
+        capeClasp.position.set(0, 0.53, 0.16);
+        torsoGroup.add(capeClasp);
+
+        // --- Sculpted Neck, Realistic Head, Hair, Beard & Fluted Golden Crown ---
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.14, 10), matSkin);
+        neck.position.set(0, 0.62, 0);
+        torsoGroup.add(neck);
+
         const headGroup = new THREE.Group();
-        headGroup.position.set(0, 1.94, 0); bodyPivot.add(headGroup);
+        headGroup.position.set(0, 0.80, -0.01);
+        torsoGroup.add(headGroup);
 
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 14), new THREE.MeshLambertMaterial({ color: 0xD49B6E }));
-        head.castShadow = false; headGroup.add(head);
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 12), matSkin);
+        skull.scale.set(0.90, 1.08, 0.98);
+        headGroup.add(skull);
 
-        const beard = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.25, 0.18), new THREE.MeshLambertMaterial({ color: 0x1B1410 }));
-        beard.position.set(0, -0.17, -0.13); headGroup.add(beard);
+        // Sculpted nose bridge & brow ridge
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.072, 6), matSkin);
+        nose.rotation.x = -Math.PI / 2.2;
+        nose.position.set(0, -0.01, -0.155);
+        headGroup.add(nose);
 
-        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.38, 16), matGold);
-        crown.position.y = 0.26; crown.castShadow = false; headGroup.add(crown);
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.022, 0.03), matHair);
+        brow.position.set(0, 0.042, -0.132);
+        headGroup.add(brow);
 
-        const gemBand = new THREE.Mesh(new THREE.CylinderGeometry(0.258, 0.258, 0.09, 16), matTurquoise);
-        gemBand.position.y = 0.15; headGroup.add(gemBand);
-        const centerGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), matTurquoise);
-        centerGem.position.set(0, 0.16, -0.255); headGroup.add(centerGem);
+        // Expressive eyes
+        [-0.048, 0.048].forEach((ex) => {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), matEye);
+            eye.position.set(ex, 0.015, -0.140);
+            headGroup.add(eye);
+        });
 
-        // Left arm + turquoise/gold bracer
-        const armL = new THREE.Group(); armL.position.set(-0.44, 1.56, 0); bodyPivot.add(armL);
-        const armLMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.7, 10), matTurquoise);
-        armLMesh.position.y = -0.32; armLMesh.castShadow = false; armL.add(armLMesh);
+        // Thick curly dark Achaemenid hair at back & sides
+        const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.162, 12, 10), matHair);
+        hairBack.scale.set(0.96, 1.02, 0.92);
+        hairBack.position.set(0, 0.01, 0.045);
+        headGroup.add(hairBack);
 
-        // Right arm + golden-pomegranate Immortal spear
-        const armR = new THREE.Group(); armR.position.set(0.44, 1.56, 0); bodyPivot.add(armR);
-        const armRMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.7, 10), matTurquoise);
-        armRMesh.position.y = -0.32; armRMesh.castShadow = false; armR.add(armRMesh);
+        // Sculpted tapered braided beard (NOT a blocky cube!)
+        const mustache = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.11, 8), matHair);
+        mustache.rotation.z = Math.PI / 2;
+        mustache.position.set(0, -0.06, -0.135);
+        headGroup.add(mustache);
 
-        const spearShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 2.5, 8), matBronze);
-        spearShaft.rotation.x = Math.PI / 2.25; spearShaft.position.set(0.1, -0.46, -0.22); armR.add(spearShaft);
-        const spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.36, 6), matGold);
-        spearTip.rotation.x = -Math.PI / 2.25; spearTip.position.set(0.1, -0.2, -1.44); armR.add(spearTip);
-        const spearGlint = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.coinGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-        spearGlint.scale.set(0.55, 0.55, 1); spearGlint.position.set(0.1, -0.15, -1.56); armR.add(spearGlint);
-        const spearPom = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), matGold);
-        spearPom.position.set(0.1, -0.74, 1.0); armR.add(spearPom);
+        const beardMain = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.22, 10), matHair);
+        beardMain.rotation.x = Math.PI;
+        beardMain.scale.set(1.05, 1.0, 0.65);
+        beardMain.position.set(0, -0.14, -0.105);
+        headGroup.add(beardMain);
 
-        // Legs with bronze greaves
-        const legL = new THREE.Group(); legL.position.set(-0.19, 0.72, 0); bodyPivot.add(legL);
-        const legLMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), matBronze);
-        legLMesh.position.y = -0.36; legLMesh.castShadow = false; legL.add(legLMesh);
+        // Fluted Golden Tiara Crown with turquoise cabochon
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.162, 0.26, 16), matGold);
+        crown.position.set(0, 0.20, 0);
+        headGroup.add(crown);
+        const gemBand = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.166, 0.055, 16), matTurquoise);
+        gemBand.position.set(0, 0.11, 0);
+        headGroup.add(gemBand);
+        const centerGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), matTurquoise);
+        centerGem.position.set(0, 0.115, -0.168);
+        headGroup.add(centerGem);
 
-        const legR = new THREE.Group(); legR.position.set(0.19, 0.72, 0); bodyPivot.add(legR);
-        const legRMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), matBronze);
-        legRMesh.position.y = -0.36; legRMesh.castShadow = false; legR.add(legRMesh);
+        // --- Articulated 2-Segment Left Arm (Shoulder -> Elbow -> Forearm -> Hand) ---
+        const armL = new THREE.Group();
+        armL.position.set(-0.33, 0.48, 0);
+        torsoGroup.add(armL);
+        const upperArmL = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.30, 8), matLapis);
+        upperArmL.position.y = -0.15;
+        armL.add(upperArmL);
+        const elbowJointL = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), matSkin);
+        elbowJointL.position.y = -0.30;
+        armL.add(elbowJointL);
+
+        const elbowL = new THREE.Group();
+        elbowL.position.set(0, -0.30, 0);
+        armL.add(elbowL);
+        const forearmL = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.046, 0.28, 8), matTurquoise);
+        forearmL.position.y = -0.14;
+        elbowL.add(forearmL);
+        const bracerTrimL = new THREE.Mesh(new THREE.TorusGeometry(0.049, 0.011, 6, 10), matGold);
+        bracerTrimL.rotation.x = Math.PI / 2;
+        bracerTrimL.position.y = -0.24;
+        elbowL.add(bracerTrimL);
+        const handL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), matSkin);
+        handL.position.y = -0.30;
+        elbowL.add(handL);
+
+        // --- Articulated 2-Segment Right Arm + Bronze-Gold Immortal Spear ---
+        const armR = new THREE.Group();
+        armR.position.set(0.33, 0.48, 0);
+        torsoGroup.add(armR);
+        const upperArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.30, 8), matLapis);
+        upperArmR.position.y = -0.15;
+        armR.add(upperArmR);
+        const elbowJointR = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), matSkin);
+        elbowJointR.position.y = -0.30;
+        armR.add(elbowJointR);
+
+        const elbowR = new THREE.Group();
+        elbowR.position.set(0, -0.30, 0);
+        armR.add(elbowR);
+        const forearmR = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.046, 0.28, 8), matTurquoise);
+        forearmR.position.y = -0.14;
+        elbowR.add(forearmR);
+        const bracerTrimR = new THREE.Mesh(new THREE.TorusGeometry(0.049, 0.011, 6, 10), matGold);
+        bracerTrimR.rotation.x = Math.PI / 2;
+        bracerTrimR.position.y = -0.24;
+        elbowR.add(bracerTrimR);
+        const handR = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), matSkin);
+        handR.position.y = -0.30;
+        elbowR.add(handR);
+
+        // Spear mounted cleanly to right hand
+        const spearShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.35, 8), matBronze);
+        spearShaft.rotation.x = Math.PI / 2.25;
+        spearShaft.position.set(0.04, -0.30, -0.18);
+        elbowR.add(spearShaft);
+        const spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.34, 6), matGold);
+        spearTip.rotation.x = -Math.PI / 2.25;
+        spearTip.position.set(0.04, -0.06, -1.32);
+        elbowR.add(spearTip);
+        const spearGlint = new THREE.Sprite(SHARED_MAT.coinGlow);
+        spearGlint.scale.set(0.52, 0.52, 1);
+        spearGlint.position.set(0.04, -0.02, -1.44);
+        elbowR.add(spearGlint);
+        const spearPom = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 8), matGold);
+        spearPom.position.set(0.04, -0.56, 0.96);
+        elbowR.add(spearPom);
+
+        // --- Articulated 2-Segment Legs (Hip -> Thigh -> Knee -> Calf Greave -> Boot) ---
+        function makeLeg(sideX) {
+            const hip = new THREE.Group();
+            hip.position.set(sideX, 0.88, 0);
+            bodyPivot.add(hip);
+
+            const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.078, 0.44, 10), matTrouser);
+            thigh.position.y = -0.22;
+            hip.add(thigh);
+
+            const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.078, 8, 8), matBronze);
+            kneeCap.position.set(0, -0.44, -0.015);
+            hip.add(kneeCap);
+
+            const knee = new THREE.Group();
+            knee.position.set(0, -0.44, 0);
+            hip.add(knee);
+
+            const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.056, 0.40, 10), matBronze);
+            calf.position.y = -0.20;
+            knee.add(calf);
+
+            const bootBase = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.095, 0.24), matLeather);
+            bootBase.position.set(0, -0.40, -0.055);
+            knee.add(bootBase);
+            const bootToe = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 8), matLeather);
+            bootToe.scale.set(1.0, 0.72, 1.15);
+            bootToe.position.set(0, -0.405, -0.17);
+            knee.add(bootToe);
+
+            return { hip, knee };
+        }
+        const leftLeg = makeLeg(-0.135);
+        const rightLeg = makeLeg(0.135);
 
         // Shield Aura Dome
         const shieldAura = new THREE.Mesh(
-            new THREE.SphereGeometry(1.42, 18, 18),
+            new THREE.SphereGeometry(1.42, 16, 16),
             new THREE.MeshBasicMaterial({ color: 0x4FD1C5, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })
         );
-        shieldAura.position.y = 1.15; shieldAura.visible = false; root.add(shieldAura);
+        shieldAura.position.y = 1.15;
+        shieldAura.visible = false;
+        root.add(shieldAura);
 
-        // Contact shadow
+        // Crisp grounded contact shadow decal (zero shadowMap cost!)
         const shadowDisc = new THREE.Mesh(
-            new THREE.CircleGeometry(0.68, 18),
-            new THREE.MeshBasicMaterial({ color: 0x160D06, transparent: true, opacity: 0.38, depthWrite: false })
+            new THREE.PlaneGeometry(1.45, 1.45),
+            SHARED_MAT.contactShadow
         );
-        shadowDisc.rotation.x = -Math.PI / 2; shadowDisc.position.y = 0.03;
+        shadowDisc.rotation.x = -Math.PI / 2;
+        shadowDisc.position.y = 0.042;
         scene.add(shadowDisc);
 
         scene.add(root);
-        return { root, bodyPivot, cape, capeBase: new Float32Array(capeGeo.attributes.position.array), armL, armR, legL, legR, shieldAura, shadowDisc };
+        return {
+            root,
+            bodyPivot,
+            torsoGroup,
+            cape,
+            capeBase: new Float32Array(capeGeo.attributes.position.array),
+            armL, elbowL,
+            armR, elbowR,
+            legL: leftLeg.hip, kneeL: leftLeg.knee,
+            legR: rightLeg.hip, kneeR: rightLeg.knee,
+            shieldAura,
+            shadowDisc
+        };
     }
 
     const player = buildImmortalGuard();
@@ -1437,8 +1625,11 @@
         player.root.position.set(0, 0, 0); player.root.rotation.set(0, 0, 0);
         player.bodyPivot.position.set(0, 0, 0); player.bodyPivot.rotation.set(0, 0, 0); player.bodyPivot.scale.set(1, 1, 1);
         player.shieldAura.visible = false;
-        player.legL.rotation.set(0, 0, 0); player.legR.rotation.set(0, 0, 0);
-        player.armL.rotation.set(0, 0, 0); player.armR.rotation.set(0, 0, 0);
+        player.torsoGroup.rotation.set(0, 0, 0);
+        player.legL.rotation.set(0, 0, 0); player.kneeL.rotation.set(0, 0, 0);
+        player.legR.rotation.set(0, 0, 0); player.kneeR.rotation.set(0, 0, 0);
+        player.armL.rotation.set(0, 0, 0); player.elbowL.rotation.set(0, 0, 0);
+        player.armR.rotation.set(0, 0, 0); player.elbowR.rotation.set(0, 0, 0);
         if (speedCtx) speedCtx.clearRect(0, 0, speedCanvas.width, speedCanvas.height);
         if (hitVignetteEl) hitVignetteEl.style.opacity = "0";
         trainWarningEl.classList.add("hidden");
@@ -1653,18 +1844,36 @@
 
                 const stride = timeElapsed * (13.8 + speed * 0.28);
                 if (isSliding) {
-                    player.bodyPivot.rotation.x = 1.08; player.bodyPivot.position.y = -0.46;
-                    player.legL.rotation.x = -0.15; player.legR.rotation.x = -0.15;
-                    player.armL.rotation.x = -0.35; player.armR.rotation.x = 0.25;
+                    player.bodyPivot.rotation.x = 1.02; player.bodyPivot.position.y = -0.48;
+                    player.torsoGroup.rotation.y = 0;
+                    player.legL.rotation.x = -0.55; player.kneeL.rotation.x = 0.85;
+                    player.legR.rotation.x = -0.25; player.kneeR.rotation.x = 0.35;
+                    player.armL.rotation.x = -0.42; player.elbowL.rotation.x = -0.65;
+                    player.armR.rotation.x = 0.22;  player.elbowR.rotation.x = -0.45;
                 } else if (isJumping) {
-                    player.bodyPivot.rotation.x = -0.2; player.bodyPivot.position.y = 0;
-                    player.legL.rotation.x = 0.6; player.legR.rotation.x = -0.48;
-                    player.armL.rotation.x = -0.5; player.armR.rotation.x = 0.4;
-                }
-                else {
-                    player.bodyPivot.rotation.x = 0.1; player.bodyPivot.position.y = Math.abs(Math.sin(stride)) * 0.15;
-                    player.legL.rotation.x = Math.sin(stride) * 0.94; player.legR.rotation.x = -Math.sin(stride) * 0.94;
-                    player.armL.rotation.x = -Math.sin(stride) * 0.68; player.armR.rotation.x = Math.sin(stride) * 0.48;
+                    player.bodyPivot.rotation.x = -0.18; player.bodyPivot.position.y = 0;
+                    player.torsoGroup.rotation.y = 0;
+                    player.legL.rotation.x = -0.85; player.kneeL.rotation.x = 1.15;
+                    player.legR.rotation.x = 0.35;  player.kneeR.rotation.x = 0.45;
+                    player.armL.rotation.x = -0.62; player.elbowL.rotation.x = -0.85;
+                    player.armR.rotation.x = 0.35;  player.elbowR.rotation.x = -0.55;
+                } else {
+                    const sL = Math.sin(stride);
+                    const sR = -sL;
+                    player.bodyPivot.rotation.x = 0.14;
+                    player.bodyPivot.position.y = Math.abs(Math.sin(stride)) * 0.12;
+                    // Subtle athletic torso counter-twist
+                    player.torsoGroup.rotation.y = sL * 0.13;
+                    // Hip swing + realistic backward knee flexion on recovery phase!
+                    player.legL.rotation.x = sL * 0.88;
+                    player.kneeL.rotation.x = Math.max(0.08, -sL * 1.12 + 0.22);
+                    player.legR.rotation.x = sR * 0.88;
+                    player.kneeR.rotation.x = Math.max(0.08, -sR * 1.12 + 0.22);
+                    // Opposite arm pump + natural elbow flexion!
+                    player.armL.rotation.x = sR * 0.72;
+                    player.elbowL.rotation.x = -0.82 - Math.max(0, sL) * 0.45;
+                    player.armR.rotation.x = sL * 0.46;
+                    player.elbowR.rotation.x = -0.68 - Math.max(0, sR) * 0.28;
                     footstepTimer -= dt;
                     if (footstepTimer <= 0) { footstepTimer = Math.max(0.15, 0.29 - speed * 0.0025); playSfx("footstep", 0.2); }
                 }
