@@ -122,7 +122,7 @@
             <div class="hero-card">
                 <img src="images/hero_runner.jpg" alt="سرباز جاویدان" class="hero-portrait">
                 <div class="hero-meta">
-                    <span class="edition-tag">آفریده v10.0</span>
+                    <span class="edition-tag">آفریده v10.1</span>
                     <h1 class="title">دونده پارسی</h1>
                     <p class="subtitle">جاودانان تخت‌جمشید</p>
                 </div>
@@ -201,6 +201,17 @@
         </div>
     </div>
 
+        <div id="fatal-err-banner" style="display:none;position:fixed;bottom:8px;left:8px;right:8px;z-index:99999;background:rgba(155,28,28,0.94);color:#FFF;padding:8px 12px;border-radius:8px;font-size:12px;direction:ltr;text-align:left;font-family:monospace;word-break:break-word;"></div>
+    <script>
+      window.addEventListener("error", function(e){
+        var el = document.getElementById("fatal-err-banner");
+        if (el) { el.style.display = "block"; el.textContent = "ERR: " + (e.message || e); }
+      });
+      window.addEventListener("unhandledrejection", function(e){
+        var el = document.getElementById("fatal-err-banner");
+        if (el) { el.style.display = "block"; el.textContent = "PROMISE: " + (e.reason && e.reason.message ? e.reason.message : e.reason); }
+      });
+    </script>
     <script src="three.min.js"></script>
     <script src="game.js"></script>
 </body>

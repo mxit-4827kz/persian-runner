@@ -829,6 +829,48 @@
     }
 
     // =========================================================================
+    //  Shared Reusable Geometries & Materials (Zero Leak, Locked 60 FPS Ultra)
+    // =========================================================================
+    const OBS_GEO = {
+        colBase: new THREE.BoxGeometry(1.58, 0.48, 1.58),
+        colBell: new THREE.CylinderGeometry(0.58, 0.74, 0.34, 14),
+        colShaft: new THREE.CylinderGeometry(0.52, 0.6, 4.4, 16),
+        colCap: new THREE.BoxGeometry(1.72, 0.58, 1.12),
+        rubble: new THREE.DodecahedronGeometry(0.22, 0),
+        fireT1: new THREE.BoxGeometry(1.28, 0.22, 1.28),
+        fireT2: new THREE.CylinderGeometry(0.38, 0.54, 0.48, 12),
+        fireBowl: new THREE.CylinderGeometry(0.78, 0.4, 0.36, 12),
+        fireCoals: new THREE.CylinderGeometry(0.64, 0.58, 0.12, 10),
+        firePool: new THREE.PlaneGeometry(3.1, 3.1),
+        shieldStand: new THREE.BoxGeometry(1.6, 0.24, 0.56),
+        shieldBoard: new THREE.BoxGeometry(1.56, 0.98, 0.24),
+        shieldRim: new THREE.BoxGeometry(1.68, 0.14, 0.3),
+        shieldBoss: new THREE.CylinderGeometry(0.26, 0.3, 0.14, 12),
+        archPost: new THREE.BoxGeometry(0.36, 3.5, 0.62),
+        archBeam: new THREE.BoxGeometry(2.48, 1.65, 0.76),
+        archTrim: new THREE.BoxGeometry(2.56, 0.18, 0.84),
+        archSafe: new THREE.PlaneGeometry(2.1, 1.2),
+        coinDisc: new THREE.CylinderGeometry(0.4, 0.4, 0.1, 16),
+        puCore: new THREE.OctahedronGeometry(0.46, 0),
+        puRing: new THREE.TorusGeometry(0.62, 0.045, 8, 22),
+        contactSq: new THREE.PlaneGeometry(2.1, 2.1),
+        contactTrain: new THREE.PlaneGeometry(2.9, 10.6)
+    };
+    const SHARED_MAT = {
+        coals: new THREE.MeshBasicMaterial({ color: 0xFF4500 }),
+        flameSprite: new THREE.SpriteMaterial({ map: TEX.flame, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+        firePool: new THREE.MeshBasicMaterial({ map: TEX.headlightGlow, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false }),
+        archSafe: new THREE.MeshBasicMaterial({ color: 0x4FD1C5, transparent: true, opacity: 0.30, blending: THREE.AdditiveBlending, depthWrite: false }),
+        archLantern: new THREE.SpriteMaterial({ map: TEX.headlightGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+        coinGlow: new THREE.SpriteMaterial({ map: TEX.coinGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+        puRing: new THREE.MeshBasicMaterial({ color: 0xFFF3C4, transparent: true, opacity: 0.92 }),
+        puMagnet: new THREE.MeshMatcapMaterial({ matcap: TEX.goldMatcap, color: 0xFFE57F }),
+        puShield: new THREE.MeshPhongMaterial({ color: 0x4FD1C5, specular: 0xFFFFFF, shininess: 80, emissive: 0x1E6B64, emissiveIntensity: 0.55 }),
+        puDouble: new THREE.MeshPhongMaterial({ color: 0xFF9F43, specular: 0xFFF3C4, shininess: 80, emissive: 0x7A420E, emissiveIntensity: 0.55 }),
+        contactShadow: new THREE.MeshBasicMaterial({ map: TEX.contactShadow, transparent: true, depthWrite: false })
+    };
+
+    // =========================================================================
     //  v10.0 Realistic Anatomical 3D Human Immortal Guard (~1:7 ratio, 2-segment limbs)
     // =========================================================================
     function buildImmortalGuard() {
@@ -1237,48 +1279,6 @@
             extraSpeed: currentDiff === "hard" ? 26 : 16
         });
     }
-
-    // =========================================================================
-    //  Shared Reusable Geometries & Materials (Zero Leak, Locked 60 FPS Ultra)
-    // =========================================================================
-    const OBS_GEO = {
-        colBase: new THREE.BoxGeometry(1.58, 0.48, 1.58),
-        colBell: new THREE.CylinderGeometry(0.58, 0.74, 0.34, 14),
-        colShaft: new THREE.CylinderGeometry(0.52, 0.6, 4.4, 16),
-        colCap: new THREE.BoxGeometry(1.72, 0.58, 1.12),
-        rubble: new THREE.DodecahedronGeometry(0.22, 0),
-        fireT1: new THREE.BoxGeometry(1.28, 0.22, 1.28),
-        fireT2: new THREE.CylinderGeometry(0.38, 0.54, 0.48, 12),
-        fireBowl: new THREE.CylinderGeometry(0.78, 0.4, 0.36, 12),
-        fireCoals: new THREE.CylinderGeometry(0.64, 0.58, 0.12, 10),
-        firePool: new THREE.PlaneGeometry(3.1, 3.1),
-        shieldStand: new THREE.BoxGeometry(1.6, 0.24, 0.56),
-        shieldBoard: new THREE.BoxGeometry(1.56, 0.98, 0.24),
-        shieldRim: new THREE.BoxGeometry(1.68, 0.14, 0.3),
-        shieldBoss: new THREE.CylinderGeometry(0.26, 0.3, 0.14, 12),
-        archPost: new THREE.BoxGeometry(0.36, 3.5, 0.62),
-        archBeam: new THREE.BoxGeometry(2.48, 1.65, 0.76),
-        archTrim: new THREE.BoxGeometry(2.56, 0.18, 0.84),
-        archSafe: new THREE.PlaneGeometry(2.1, 1.2),
-        coinDisc: new THREE.CylinderGeometry(0.4, 0.4, 0.1, 16),
-        puCore: new THREE.OctahedronGeometry(0.46, 0),
-        puRing: new THREE.TorusGeometry(0.62, 0.045, 8, 22),
-        contactSq: new THREE.PlaneGeometry(2.1, 2.1),
-        contactTrain: new THREE.PlaneGeometry(2.9, 10.6)
-    };
-    const SHARED_MAT = {
-        coals: new THREE.MeshBasicMaterial({ color: 0xFF4500 }),
-        flameSprite: new THREE.SpriteMaterial({ map: TEX.flame, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-        firePool: new THREE.MeshBasicMaterial({ map: TEX.headlightGlow, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false }),
-        archSafe: new THREE.MeshBasicMaterial({ color: 0x4FD1C5, transparent: true, opacity: 0.30, blending: THREE.AdditiveBlending, depthWrite: false }),
-        archLantern: new THREE.SpriteMaterial({ map: TEX.headlightGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-        coinGlow: new THREE.SpriteMaterial({ map: TEX.coinGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-        puRing: new THREE.MeshBasicMaterial({ color: 0xFFF3C4, transparent: true, opacity: 0.92 }),
-        puMagnet: new THREE.MeshMatcapMaterial({ matcap: TEX.goldMatcap, color: 0xFFE57F }),
-        puShield: new THREE.MeshPhongMaterial({ color: 0x4FD1C5, specular: 0xFFFFFF, shininess: 80, emissive: 0x1E6B64, emissiveIntensity: 0.55 }),
-        puDouble: new THREE.MeshPhongMaterial({ color: 0xFF9F43, specular: 0xFFF3C4, shininess: 80, emissive: 0x7A420E, emissiveIntensity: 0.55 }),
-        contactShadow: new THREE.MeshBasicMaterial({ map: TEX.contactShadow, transparent: true, depthWrite: false })
-    };
 
     function createObstacle(type, laneIdx) {
         const g = new THREE.Group();

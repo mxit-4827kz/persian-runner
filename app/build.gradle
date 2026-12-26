@@ -10,8 +10,8 @@ android {
         applicationId "com.persianrunner"
         minSdk 24
         targetSdk 34
-        versionCode 13
-        versionName "10.0.0-Afarideh"
+        versionCode 14
+        versionName "10.1.0-Afarideh"
     }
 
     buildTypes {
