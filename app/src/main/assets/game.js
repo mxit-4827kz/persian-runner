@@ -12,9 +12,9 @@
     const SEGMENT_COUNT = 8;
 
     const QUALITY_PRESETS = {
-        smooth:   { maxDpr: 1.5,  minDprFloor: 1.15, shadowSize: 512,  shadows: false, fogNear: 48, fogFar: 220, dustRate: 0.11,  embers: 36 },
-        balanced: { maxDpr: 1.75, minDprFloor: 1.25, shadowSize: 1024, shadows: true,  fogNear: 58, fogFar: 245, dustRate: 0.08,  embers: 48 },
-        ultra:    { maxDpr: 2.0,  minDprFloor: 1.35, shadowSize: 1024, shadows: true,  fogNear: 68, fogFar: 275, dustRate: 0.055, embers: 68 }
+        smooth:   { maxDpr: 1.0,  minDprFloor: 0.85, shadowSize: 0, shadows: false, fogNear: 60, fogFar: 245, dustRate: 0.11,  embers: 36 },
+        balanced: { maxDpr: 1.2,  minDprFloor: 0.95, shadowSize: 0, shadows: false, fogNear: 64, fogFar: 260, dustRate: 0.08,  embers: 48 },
+        ultra:    { maxDpr: 1.35, minDprFloor: 1.0,  shadowSize: 0, shadows: false, fogNear: 68, fogFar: 275, dustRate: 0.055, embers: 68 }
     };
     let dynamicDprScale = 1.0;
     let govTimer = 0;
@@ -356,15 +356,16 @@
     // =========================================================================
     const renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: true,
+        antialias: false,
         powerPreference: "high-performance",
+        precision: "mediump",
+        stencil: false,
         alpha: false
     });
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15; // Astra 3D calibrated midtone exposure
-    renderer.shadowMap.enabled = QUALITY_PRESETS[currentQuality].shadows;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMappingExposure = 1.18;
+    renderer.shadowMap.enabled = false; // Replaced with razor-sharp grounded contact shadows!
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xC97C56);
@@ -379,7 +380,7 @@
 
     const sunLight = new THREE.DirectionalLight(0xFFD596, 2.0);
     sunLight.position.set(18, 26, -20);
-    sunLight.castShadow = true;
+    sunLight.castShadow = false;
     sunLight.shadow.mapSize.width = QUALITY_PRESETS[currentQuality].shadowSize;
     sunLight.shadow.mapSize.height = QUALITY_PRESETS[currentQuality].shadowSize;
     sunLight.shadow.camera.near = 4;
@@ -397,51 +398,13 @@
     scene.add(rimLight);
 
     // Zero dynamic PointLights: massive forward-rendering FPS boost on mobile WebView!
-    // Baked Sunset-to-Lapis Equirectangular envMap (~0 FPS cost, huge metallic & glazed sheen jump!)
-    (function buildBakedEnvMap() {
-        try {
-            const ec = document.createElement("canvas");
-            ec.width = 256; ec.height = 128;
-            const ectx = ec.getContext("2d");
-            const grad = ectx.createLinearGradient(0, 0, 0, 128);
-            grad.addColorStop(0.0, "#102850");
-            grad.addColorStop(0.28, "#1F4B7E");
-            grad.addColorStop(0.46, "#D47A4C");
-            grad.addColorStop(0.56, "#FFD27D");
-            grad.addColorStop(0.72, "#7C5A46");
-            grad.addColorStop(1.0, "#2A2433");
-            ectx.fillStyle = grad;
-            ectx.fillRect(0, 0, 256, 128);
-            // Blazing golden sunset hotspot for sharp specular glints on gold & bronze
-            const sg = ectx.createRadialGradient(148, 62, 2, 148, 62, 34);
-            sg.addColorStop(0.0, "rgba(255,252,224,1)");
-            sg.addColorStop(0.35, "rgba(255,205,110,0.85)");
-            sg.addColorStop(1.0, "rgba(255,140,60,0)");
-            ectx.fillStyle = sg;
-            ectx.fillRect(0, 0, 256, 128);
-            // Subtle turquoise horizon accent opposite the sun
-            const tg = ectx.createRadialGradient(48, 64, 4, 48, 64, 38);
-            tg.addColorStop(0.0, "rgba(78,195,195,0.55)");
-            tg.addColorStop(1.0, "rgba(46,139,139,0)");
-            ectx.fillStyle = tg;
-            ectx.fillRect(0, 0, 256, 128);
-            const envTex = new THREE.CanvasTexture(ec);
-            envTex.mapping = THREE.EquirectangularReflectionMapping;
-            envTex.encoding = THREE.sRGBEncoding;
-            const pmrem = new THREE.PMREMGenerator(renderer);
-            pmrem.compileEquirectangularShader();
-            scene.environment = pmrem.fromEquirectangular(envTex).texture;
-            envTex.dispose();
-            pmrem.dispose();
-        } catch (_) {}
-    })();
-
+    // ZERO PMREM / scene.environment lookups — replaced by blazing-fast 256x256 baked MatCap shaders!
     // =========================================================================
     //  Load High-Resolution 2K PBR Textures
     // =========================================================================
     const loadingManager = new THREE.LoadingManager();
     const texLoader = new THREE.TextureLoader(loadingManager);
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+    const maxAniso = Math.min(2, renderer.capabilities.getMaxAnisotropy() || 1);
 
     function loadTex(url, rx = 1, ry = 1, isColor = true) {
         const t = texLoader.load(url);
@@ -463,6 +426,52 @@
         const g = ctx.createRadialGradient(64, 64, 3, 64, 64, 62);
         g.addColorStop(0, inner); g.addColorStop(0.35, mid); g.addColorStop(1, outer);
         ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+        return new THREE.CanvasTexture(c);
+    }
+
+    // Baked 256x256 Sunset Gold / Bronze / Iron MatCap Generator (~1/5th GPU cost of PBR!)
+    function makeMatcapTex(hiCol, midCol, coreCol, rimCol, darkCol) {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = darkCol;
+        ctx.fillRect(0, 0, 256, 256);
+        // Base metallic sphere gradient
+        const base = ctx.createRadialGradient(112, 92, 16, 128, 128, 128);
+        base.addColorStop(0.0, hiCol);
+        base.addColorStop(0.28, midCol);
+        base.addColorStop(0.68, coreCol);
+        base.addColorStop(1.0, darkCol);
+        ctx.fillStyle = base;
+        ctx.fillRect(0, 0, 256, 256);
+        // Warm sunset specular hotspot
+        const spec = ctx.createRadialGradient(168, 86, 4, 168, 86, 72);
+        spec.addColorStop(0.0, "rgba(255,252,224,0.95)");
+        spec.addColorStop(0.35, "rgba(255,210,115,0.55)");
+        spec.addColorStop(1.0, "rgba(255,160,60,0)");
+        ctx.fillStyle = spec;
+        ctx.fillRect(0, 0, 256, 256);
+        // Turquoise sky rim reflection along lower-left edge
+        const rim = ctx.createRadialGradient(54, 186, 10, 54, 186, 98);
+        rim.addColorStop(0.0, rimCol);
+        rim.addColorStop(1.0, "rgba(46,139,139,0)");
+        ctx.fillStyle = rim;
+        ctx.fillRect(0, 0, 256, 256);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+    }
+
+    function makeContactShadowTex() {
+        const c = document.createElement("canvas");
+        c.width = 64; c.height = 64;
+        const ctx = c.getContext("2d");
+        const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+        g.addColorStop(0.0, "rgba(18,10,8,0.62)");
+        g.addColorStop(0.55, "rgba(18,10,8,0.30)");
+        g.addColorStop(1.0, "rgba(18,10,8,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
         return new THREE.CanvasTexture(c);
     }
 
@@ -529,27 +538,31 @@
         coinGlow:      makeGlowTex("rgba(255,248,190,0.95)", "rgba(212,175,55,0.42)", "rgba(212,175,55,0)"),
         sunGlow:       makeGlowTex("rgba(255,252,216,1)", "rgba(255,185,95,0.48)", "rgba(255,130,50,0)"),
         headlightGlow: makeGlowTex("rgba(255,236,160,1)", "rgba(255,155,35,0.55)", "rgba(255,80,0,0)"),
-        flame:         makeFlameTex()
+        flame:         makeFlameTex(),
+        goldMatcap:    makeMatcapTex("#FFF7C2", "#F7C948", "#B87E14", "rgba(79,209,197,0.42)", "#3A2204"),
+        bronzeMatcap:  makeMatcapTex("#FFE2A8", "#C9853B", "#7D481A", "rgba(79,209,197,0.30)", "#2B1608"),
+        ironMatcap:    makeMatcapTex("#FFD99A", "#7A8999", "#3B4652", "rgba(79,209,197,0.45)", "#141A22"),
+        contactShadow: makeContactShadowTex()
     };
 
-    // Astra 3D Studio PBR Material Calibration (Dielectric vs. Bare Conductor separation)
-    const matRoad = new THREE.MeshStandardMaterial({ map: TEX.roadAlbedo, normalMap: TEX.roadNormal, roughnessMap: TEX.roadRough, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.65 });
-    const matCarpet = new THREE.MeshStandardMaterial({ map: TEX.carpetAlbedo, normalMap: TEX.carpetNormal, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.38 });
-    const matColumn = new THREE.MeshStandardMaterial({ map: TEX.colAlbedo, normalMap: TEX.colNormal, roughnessMap: TEX.colRough, roughness: 0.84, metalness: 0.02, envMapIntensity: 0.55 });
-    const matGlazed = new THREE.MeshStandardMaterial({ map: TEX.glazedAlbedo, normalMap: TEX.glazedNormal, roughnessMap: TEX.glazedRough, roughness: 0.26, metalness: 0.14, envMapIntensity: 1.25 }); // Kiln-glazed ceramic enamel
-    const matWall = new THREE.MeshStandardMaterial({ map: TEX.wallAlbedo, normalMap: TEX.wallNormal, roughnessMap: TEX.wallRough, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.52 });
-    const matGold = new THREE.MeshStandardMaterial({ map: TEX.goldAlbedo, normalMap: TEX.goldNormal, roughnessMap: TEX.goldRough, roughness: 0.22, metalness: 0.94, emissive: 0x332200, emissiveIntensity: 0.16, envMapIntensity: 1.55 });
-    const matBronze = new THREE.MeshStandardMaterial({ map: TEX.bronzeAlbedo, normalMap: TEX.bronzeNormal, roughness: 0.36, metalness: 0.84, envMapIntensity: 1.30 });
-    const matIron = new THREE.MeshStandardMaterial({ map: TEX.ironAlbedo, normalMap: TEX.ironNormal, roughnessMap: TEX.ironRough, roughness: 0.30, metalness: 0.88, envMapIntensity: 1.35 });
-    const matCoinFace = new THREE.MeshStandardMaterial({ map: TEX.coinAlbedo, normalMap: TEX.coinNormal, roughness: 0.20, metalness: 0.95, emissive: 0x443000, emissiveIntensity: 0.20, envMapIntensity: 1.50 });
-    const matBanner = new THREE.MeshStandardMaterial({ map: TEX.bannerAlbedo, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide });
-    const matIranFlag = new THREE.MeshStandardMaterial({ map: TEX.iranFlag, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide });
-    const matSand = new THREE.MeshStandardMaterial({ map: TEX.sandAlbedo, normalMap: TEX.sandNormal, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.28 });
-    const matLimestone = new THREE.MeshStandardMaterial({ color: 0xEED9B3, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.55 });
-    const matLapis = new THREE.MeshStandardMaterial({ color: 0x1B3A6B, roughness: 0.28, metalness: 0.12, envMapIntensity: 1.15 });
-    const matTurquoise = new THREE.MeshStandardMaterial({ color: 0x2E8B8B, roughness: 0.25, metalness: 0.14, envMapIntensity: 1.25 });
-    const matCream = new THREE.MeshStandardMaterial({ color: 0xF5E6C8, roughness: 0.80, metalness: 0.0, envMapIntensity: 0.42 });
-    const matCrimson = new THREE.MeshStandardMaterial({ color: 0x8F2326, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.36 });
+    // v9.0 Mobile WebView Ultra-Fast Shaders: Baked MatCap Metals + Crisp Phong Glaze + Lambert Stone/Cloth
+    const matRoad = new THREE.MeshPhongMaterial({ map: TEX.roadAlbedo, specular: 0x6B4E32, shininess: 18 });
+    const matCarpet = new THREE.MeshLambertMaterial({ map: TEX.carpetAlbedo });
+    const matColumn = new THREE.MeshLambertMaterial({ map: TEX.colAlbedo });
+    const matGlazed = new THREE.MeshPhongMaterial({ map: TEX.glazedAlbedo, specular: 0x7FFFE8, shininess: 56, emissive: 0x0A2424, emissiveIntensity: 0.22 });
+    const matWall = new THREE.MeshLambertMaterial({ map: TEX.wallAlbedo });
+    const matGold = new THREE.MeshMatcapMaterial({ matcap: TEX.goldMatcap, map: TEX.goldAlbedo, color: 0xFFE58F });
+    const matBronze = new THREE.MeshMatcapMaterial({ matcap: TEX.bronzeMatcap, map: TEX.bronzeAlbedo, color: 0xE6B07A });
+    const matIron = new THREE.MeshMatcapMaterial({ matcap: TEX.ironMatcap, map: TEX.ironAlbedo, color: 0xC9D6E3 });
+    const matCoinFace = new THREE.MeshMatcapMaterial({ matcap: TEX.goldMatcap, map: TEX.coinAlbedo, color: 0xFFF0A6 });
+    const matBanner = new THREE.MeshLambertMaterial({ map: TEX.bannerAlbedo, side: THREE.DoubleSide });
+    const matIranFlag = new THREE.MeshLambertMaterial({ map: TEX.iranFlag, side: THREE.DoubleSide });
+    const matSand = new THREE.MeshLambertMaterial({ map: TEX.sandAlbedo });
+    const matLimestone = new THREE.MeshLambertMaterial({ color: 0xF2DFBC });
+    const matLapis = new THREE.MeshPhongMaterial({ color: 0x1F4885, specular: 0x6BA4FF, shininess: 48, emissive: 0x07132B, emissiveIntensity: 0.25 });
+    const matTurquoise = new THREE.MeshPhongMaterial({ color: 0x2FA3A3, specular: 0x9EFFF5, shininess: 60, emissive: 0x082A2A, emissiveIntensity: 0.26 });
+    const matCream = new THREE.MeshLambertMaterial({ color: 0xF7EAD0 });
+    const matCrimson = new THREE.MeshLambertMaterial({ color: 0xA82428 });
 
     loadingManager.onProgress = (url, loaded, total) => {
         const pct = Math.min(100, Math.round((loaded / Math.max(1, total)) * 100));
@@ -753,14 +766,14 @@
         // Main carved Persepolis sandstone road
         const road = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_WIDTH, SEGMENT_LEN), matRoad);
         road.rotation.x = -Math.PI / 2;
-        road.receiveShadow = true;
+        road.receiveShadow = false;
         seg.add(road);
 
         // Royal Persian medallion carpet runner down the center lane!
         const carpet = new THREE.Mesh(new THREE.PlaneGeometry(2.35, SEGMENT_LEN - 0.2), matCarpet);
         carpet.rotation.x = -Math.PI / 2;
         carpet.position.y = 0.022;
-        carpet.receiveShadow = true;
+        carpet.receiveShadow = false;
         seg.add(carpet);
 
         // Side relief walls & gold coping
@@ -825,14 +838,14 @@
 
         // Deep lapis & cream pleated Persian tunic
         const tunic = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 1.18, 14), matLapis);
-        tunic.position.y = 1.08; tunic.castShadow = true; bodyPivot.add(tunic);
+        tunic.position.y = 1.08; tunic.castShadow = false; bodyPivot.add(tunic);
 
         const skirtCream = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.56, 12), matCream);
         skirtCream.position.set(0, 0.82, -0.05); bodyPivot.add(skirtCream);
 
         // Turquoise & gold lamellar chestplate (matching hero_runner.jpg!)
         const armor = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.58, 0.44), matTurquoise);
-        armor.position.set(0, 1.4, 0.04); armor.castShadow = true; bodyPivot.add(armor);
+        armor.position.set(0, 1.4, 0.04); armor.castShadow = false; bodyPivot.add(armor);
 
         const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), matGold);
         medallion.rotation.x = Math.PI / 2; medallion.position.set(0, 1.42, -0.2); bodyPivot.add(medallion);
@@ -854,7 +867,7 @@
 
         // Double-layered royal cape (lapis exterior with crimson-gold inner lining)
         const capeGeo = new THREE.PlaneGeometry(0.7, 1.16, 4, 6);
-        const cape = new THREE.Mesh(capeGeo, new THREE.MeshStandardMaterial({ color: 0x1B3A6B, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide }));
+        const cape = new THREE.Mesh(capeGeo, new THREE.MeshLambertMaterial({ color: 0x1F4885, side: THREE.DoubleSide }));
         cape.position.set(0, 1.18, 0.34); cape.rotation.x = 0.35;
         bodyPivot.add(cape);
         const capeTrim = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.09, 0.04), matGold);
@@ -864,14 +877,14 @@
         const headGroup = new THREE.Group();
         headGroup.position.set(0, 1.94, 0); bodyPivot.add(headGroup);
 
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 14), new THREE.MeshStandardMaterial({ color: 0xCE9368, roughness: 0.68 }));
-        head.castShadow = true; headGroup.add(head);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 14), new THREE.MeshLambertMaterial({ color: 0xD49B6E }));
+        head.castShadow = false; headGroup.add(head);
 
-        const beard = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.25, 0.18), new THREE.MeshStandardMaterial({ color: 0x1B1410, roughness: 0.85 }));
+        const beard = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.25, 0.18), new THREE.MeshLambertMaterial({ color: 0x1B1410 }));
         beard.position.set(0, -0.17, -0.13); headGroup.add(beard);
 
         const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.38, 16), matGold);
-        crown.position.y = 0.26; crown.castShadow = true; headGroup.add(crown);
+        crown.position.y = 0.26; crown.castShadow = false; headGroup.add(crown);
 
         const gemBand = new THREE.Mesh(new THREE.CylinderGeometry(0.258, 0.258, 0.09, 16), matTurquoise);
         gemBand.position.y = 0.15; headGroup.add(gemBand);
@@ -881,12 +894,12 @@
         // Left arm + turquoise/gold bracer
         const armL = new THREE.Group(); armL.position.set(-0.44, 1.56, 0); bodyPivot.add(armL);
         const armLMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.7, 10), matTurquoise);
-        armLMesh.position.y = -0.32; armLMesh.castShadow = true; armL.add(armLMesh);
+        armLMesh.position.y = -0.32; armLMesh.castShadow = false; armL.add(armLMesh);
 
         // Right arm + golden-pomegranate Immortal spear
         const armR = new THREE.Group(); armR.position.set(0.44, 1.56, 0); bodyPivot.add(armR);
         const armRMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.7, 10), matTurquoise);
-        armRMesh.position.y = -0.32; armRMesh.castShadow = true; armR.add(armRMesh);
+        armRMesh.position.y = -0.32; armRMesh.castShadow = false; armR.add(armRMesh);
 
         const spearShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 2.5, 8), matBronze);
         spearShaft.rotation.x = Math.PI / 2.25; spearShaft.position.set(0.1, -0.46, -0.22); armR.add(spearShaft);
@@ -900,11 +913,11 @@
         // Legs with bronze greaves
         const legL = new THREE.Group(); legL.position.set(-0.19, 0.72, 0); bodyPivot.add(legL);
         const legLMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), matBronze);
-        legLMesh.position.y = -0.36; legLMesh.castShadow = true; legL.add(legLMesh);
+        legLMesh.position.y = -0.36; legLMesh.castShadow = false; legL.add(legLMesh);
 
         const legR = new THREE.Group(); legR.position.set(0.19, 0.72, 0); bodyPivot.add(legR);
         const legRMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), matBronze);
-        legRMesh.position.y = -0.36; legRMesh.castShadow = true; legR.add(legRMesh);
+        legRMesh.position.y = -0.36; legRMesh.castShadow = false; legR.add(legRMesh);
 
         // Shield Aura Dome
         const shieldAura = new THREE.Mesh(
@@ -945,7 +958,8 @@
 
             // Armored hull
             const hull = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.75, carLen), matIron);
-            hull.position.y = 1.85; hull.castShadow = true; hull.receiveShadow = true;
+            hull.position.y = 1.85; hull.castShadow = false; hull.receiveShadow = false;
+            const csTr = new THREE.Mesh(new THREE.PlaneGeometry(2.9, carLen + 0.8), SHARED_MAT.contactShadow); csTr.rotation.x = -Math.PI / 2; csTr.position.y = 0.038; car.add(csTr);
             car.add(hull);
 
             // Arched crimson & gold roof
@@ -1060,7 +1074,9 @@
         archSafe: new THREE.PlaneGeometry(2.1, 1.2),
         coinDisc: new THREE.CylinderGeometry(0.4, 0.4, 0.1, 16),
         puCore: new THREE.OctahedronGeometry(0.46, 0),
-        puRing: new THREE.TorusGeometry(0.62, 0.045, 8, 22)
+        puRing: new THREE.TorusGeometry(0.62, 0.045, 8, 22),
+        contactSq: new THREE.PlaneGeometry(2.1, 2.1),
+        contactTrain: new THREE.PlaneGeometry(2.9, 10.6)
     };
     const SHARED_MAT = {
         coals: new THREE.MeshBasicMaterial({ color: 0xFF4500 }),
@@ -1070,9 +1086,10 @@
         archLantern: new THREE.SpriteMaterial({ map: TEX.headlightGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
         coinGlow: new THREE.SpriteMaterial({ map: TEX.coinGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
         puRing: new THREE.MeshBasicMaterial({ color: 0xFFF3C4, transparent: true, opacity: 0.92 }),
-        puMagnet: new THREE.MeshStandardMaterial({ color: 0xD4AF37, roughness: 0.2, metalness: 0.90, emissive: 0xD4AF37, emissiveIntensity: 0.45, envMapIntensity: 1.4 }),
-        puShield: new THREE.MeshStandardMaterial({ color: 0x4FD1C5, roughness: 0.2, metalness: 0.80, emissive: 0x4FD1C5, emissiveIntensity: 0.45, envMapIntensity: 1.35 }),
-        puDouble: new THREE.MeshStandardMaterial({ color: 0xFF9F43, roughness: 0.2, metalness: 0.85, emissive: 0xFF9F43, emissiveIntensity: 0.45, envMapIntensity: 1.4 })
+        puMagnet: new THREE.MeshMatcapMaterial({ matcap: TEX.goldMatcap, color: 0xFFE57F }),
+        puShield: new THREE.MeshPhongMaterial({ color: 0x4FD1C5, specular: 0xFFFFFF, shininess: 80, emissive: 0x1E6B64, emissiveIntensity: 0.55 }),
+        puDouble: new THREE.MeshPhongMaterial({ color: 0xFF9F43, specular: 0xFFF3C4, shininess: 80, emissive: 0x7A420E, emissiveIntensity: 0.55 }),
+        contactShadow: new THREE.MeshBasicMaterial({ map: TEX.contactShadow, transparent: true, depthWrite: false })
     };
 
     function createObstacle(type, laneIdx) {
@@ -1085,13 +1102,14 @@
             const base = new THREE.Mesh(OBS_GEO.colBase, matLimestone); base.position.y = 0.24; g.add(base);
             const bell = new THREE.Mesh(OBS_GEO.colBell, matGlazed); bell.position.y = 0.64; g.add(bell);
             const shaft = new THREE.Mesh(OBS_GEO.colShaft, matColumn);
-            shaft.position.y = 2.95; shaft.castShadow = true; g.add(shaft);
+            shaft.position.y = 2.95; shaft.castShadow = false; g.add(shaft);
             const cap = new THREE.Mesh(OBS_GEO.colCap, matGold); cap.position.y = 5.35; g.add(cap);
             const rubble = new THREE.Mesh(OBS_GEO.rubble, matLimestone); rubble.position.set(0.68, 0.14, 0.62); g.add(rubble);
+            const csCol = new THREE.Mesh(OBS_GEO.contactSq, SHARED_MAT.contactShadow); csCol.rotation.x = -Math.PI / 2; csCol.position.y = 0.036; g.add(csCol);
             data.hitHalfW = 0.74; data.hitMaxY = 5.4; data.hitHalfZ = 0.64;
         } else if (type === "firebowl") {
             const t1 = new THREE.Mesh(OBS_GEO.fireT1, matLimestone); t1.position.y = 0.11; g.add(t1);
-            const t2 = new THREE.Mesh(OBS_GEO.fireT2, matBronze); t2.position.y = 0.46; t2.castShadow = true; g.add(t2);
+            const t2 = new THREE.Mesh(OBS_GEO.fireT2, matBronze); t2.position.y = 0.46; t2.castShadow = false; g.add(t2);
             const bowl = new THREE.Mesh(OBS_GEO.fireBowl, matGold); bowl.position.y = 0.84; g.add(bowl);
             const coals = new THREE.Mesh(OBS_GEO.fireCoals, SHARED_MAT.coals);
             coals.position.y = 1.0; g.add(coals);
@@ -1099,25 +1117,28 @@
             flame.scale.set(1.75, 2.0, 1); flame.position.y = 1.62; g.add(flame);
             const groundPool = new THREE.Mesh(OBS_GEO.firePool, SHARED_MAT.firePool);
             groundPool.rotation.x = -Math.PI / 2; groundPool.position.y = 0.056; g.add(groundPool);
+            const csFb = new THREE.Mesh(OBS_GEO.contactSq, SHARED_MAT.contactShadow); csFb.rotation.x = -Math.PI / 2; csFb.scale.set(0.85, 0.85, 1); csFb.position.y = 0.036; g.add(csFb);
             data.hitHalfW = 0.68; data.hitMaxY = 1.04; data.hitHalfZ = 0.56;
             data.isFire = true; data.flameSprite = flame;
         } else if (type === "shield") {
             const stand = new THREE.Mesh(OBS_GEO.shieldStand, matBronze); stand.position.y = 0.12; g.add(stand);
-            const board = new THREE.Mesh(OBS_GEO.shieldBoard, matGlazed); board.position.y = 0.64; board.castShadow = true; g.add(board);
+            const board = new THREE.Mesh(OBS_GEO.shieldBoard, matGlazed); board.position.y = 0.64; board.castShadow = false; g.add(board);
             const rim = new THREE.Mesh(OBS_GEO.shieldRim, matGold); rim.position.y = 1.08; g.add(rim);
             const boss = new THREE.Mesh(OBS_GEO.shieldBoss, matGold);
             boss.rotation.x = Math.PI / 2; boss.position.set(0, 0.64, 0.14); g.add(boss);
+            const csSh = new THREE.Mesh(OBS_GEO.contactSq, SHARED_MAT.contactShadow); csSh.rotation.x = -Math.PI / 2; csSh.scale.set(1.0, 0.55, 1); csSh.position.y = 0.036; g.add(csSh);
             data.hitHalfW = 0.74; data.hitMaxY = 1.06; data.hitHalfZ = 0.34;
         } else if (type === "arch") {
             const pL = new THREE.Mesh(OBS_GEO.archPost, matWall); pL.position.set(-1.05, 1.75, 0); g.add(pL);
             const pR = new THREE.Mesh(OBS_GEO.archPost, matWall); pR.position.set(1.05, 1.75, 0); g.add(pR);
             const beam = new THREE.Mesh(OBS_GEO.archBeam, matGlazed);
-            beam.position.set(0, 2.32, 0); beam.castShadow = true; g.add(beam);
+            beam.position.set(0, 2.32, 0); beam.castShadow = false; g.add(beam);
             const trim = new THREE.Mesh(OBS_GEO.archTrim, matGold); trim.position.set(0, 1.48, 0); g.add(trim);
             const safeStrip = new THREE.Mesh(OBS_GEO.archSafe, SHARED_MAT.archSafe);
             safeStrip.rotation.x = -Math.PI / 2; safeStrip.position.y = 0.056; g.add(safeStrip);
             const archLantern = new THREE.Sprite(SHARED_MAT.archLantern);
             archLantern.scale.set(1.1, 1.1, 1); archLantern.position.set(0, 1.22, 0.42); g.add(archLantern);
+            const csAr = new THREE.Mesh(OBS_GEO.contactSq, SHARED_MAT.contactShadow); csAr.rotation.x = -Math.PI / 2; csAr.scale.set(1.3, 0.65, 1); csAr.position.y = 0.036; g.add(csAr);
             data.hitHalfW = 0.88; data.hitMinY = 1.28; data.hitMaxY = 3.35; data.hitHalfZ = 0.44;
         }
 
@@ -1299,13 +1320,9 @@
         const cfg = QUALITY_PRESETS[q];
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxDpr));
         renderer.setSize(window.innerWidth, window.innerHeight, false);
-        renderer.shadowMap.enabled = cfg.shadows;
-        sunLight.castShadow = cfg.shadows;
-        if (sunLight.shadow.mapSize.width !== cfg.shadowSize) {
-            sunLight.shadow.mapSize.width = cfg.shadowSize;
-            sunLight.shadow.mapSize.height = cfg.shadowSize;
-            if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
-        }
+        renderer.shadowMap.enabled = false;
+        sunLight.castShadow = false;
+        // Shadow map disabled in v9.0 (grounded contact shadows used instead for 2x FPS)
         scene.fog.near = cfg.fogNear;
         scene.fog.far = cfg.fogFar;
         qualityBtns.forEach((b) => b.classList.toggle("active", b.dataset.quality === q));
