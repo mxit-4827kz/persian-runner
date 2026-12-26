@@ -361,7 +361,7 @@
     });
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.15; // Astra 3D calibrated midtone exposure
     renderer.shadowMap.enabled = QUALITY_PRESETS[currentQuality].shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -395,6 +395,44 @@
     scene.add(rimLight);
 
     // Zero dynamic PointLights: massive forward-rendering FPS boost on mobile WebView!
+    // Baked Sunset-to-Lapis Equirectangular envMap (~0 FPS cost, huge metallic & glazed sheen jump!)
+    (function buildBakedEnvMap() {
+        try {
+            const ec = document.createElement("canvas");
+            ec.width = 256; ec.height = 128;
+            const ectx = ec.getContext("2d");
+            const grad = ectx.createLinearGradient(0, 0, 0, 128);
+            grad.addColorStop(0.0, "#102850");
+            grad.addColorStop(0.28, "#1F4B7E");
+            grad.addColorStop(0.46, "#D47A4C");
+            grad.addColorStop(0.56, "#FFD27D");
+            grad.addColorStop(0.72, "#7C5A46");
+            grad.addColorStop(1.0, "#2A2433");
+            ectx.fillStyle = grad;
+            ectx.fillRect(0, 0, 256, 128);
+            // Blazing golden sunset hotspot for sharp specular glints on gold & bronze
+            const sg = ectx.createRadialGradient(148, 62, 2, 148, 62, 34);
+            sg.addColorStop(0.0, "rgba(255,252,224,1)");
+            sg.addColorStop(0.35, "rgba(255,205,110,0.85)");
+            sg.addColorStop(1.0, "rgba(255,140,60,0)");
+            ectx.fillStyle = sg;
+            ectx.fillRect(0, 0, 256, 128);
+            // Subtle turquoise horizon accent opposite the sun
+            const tg = ectx.createRadialGradient(48, 64, 4, 48, 64, 38);
+            tg.addColorStop(0.0, "rgba(78,195,195,0.55)");
+            tg.addColorStop(1.0, "rgba(46,139,139,0)");
+            ectx.fillStyle = tg;
+            ectx.fillRect(0, 0, 256, 128);
+            const envTex = new THREE.CanvasTexture(ec);
+            envTex.mapping = THREE.EquirectangularReflectionMapping;
+            envTex.encoding = THREE.sRGBEncoding;
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            pmrem.compileEquirectangularShader();
+            scene.environment = pmrem.fromEquirectangular(envTex).texture;
+            envTex.dispose();
+            pmrem.dispose();
+        } catch (_) {}
+    })();
 
     // =========================================================================
     //  Load High-Resolution 2K PBR Textures
@@ -489,23 +527,24 @@
         flame:         makeFlameTex()
     };
 
-    const matRoad = new THREE.MeshStandardMaterial({ map: TEX.roadAlbedo, normalMap: TEX.roadNormal, roughnessMap: TEX.roadRough, roughness: 0.9, metalness: 0.1 });
-    const matCarpet = new THREE.MeshStandardMaterial({ map: TEX.carpetAlbedo, normalMap: TEX.carpetNormal, roughness: 0.92, metalness: 0.04 });
-    const matColumn = new THREE.MeshStandardMaterial({ map: TEX.colAlbedo, normalMap: TEX.colNormal, roughnessMap: TEX.colRough, roughness: 0.86, metalness: 0.05 });
-    const matGlazed = new THREE.MeshStandardMaterial({ map: TEX.glazedAlbedo, normalMap: TEX.glazedNormal, roughnessMap: TEX.glazedRough, roughness: 0.42, metalness: 0.38 });
-    const matWall = new THREE.MeshStandardMaterial({ map: TEX.wallAlbedo, normalMap: TEX.wallNormal, roughnessMap: TEX.wallRough, roughness: 0.88, metalness: 0.05 });
-    const matGold = new THREE.MeshStandardMaterial({ map: TEX.goldAlbedo, normalMap: TEX.goldNormal, roughnessMap: TEX.goldRough, roughness: 0.32, metalness: 0.9, emissive: 0x332200, emissiveIntensity: 0.2 });
-    const matBronze = new THREE.MeshStandardMaterial({ map: TEX.bronzeAlbedo, normalMap: TEX.bronzeNormal, roughness: 0.42, metalness: 0.78 });
-    const matIron = new THREE.MeshStandardMaterial({ map: TEX.ironAlbedo, normalMap: TEX.ironNormal, roughnessMap: TEX.ironRough, roughness: 0.42, metalness: 0.82 });
-    const matCoinFace = new THREE.MeshStandardMaterial({ map: TEX.coinAlbedo, normalMap: TEX.coinNormal, roughness: 0.24, metalness: 0.92, emissive: 0x443000, emissiveIntensity: 0.22 });
-    const matBanner = new THREE.MeshStandardMaterial({ map: TEX.bannerAlbedo, roughness: 0.8, side: THREE.DoubleSide });
-    const matIranFlag = new THREE.MeshStandardMaterial({ map: TEX.iranFlag, roughness: 0.78, side: THREE.DoubleSide });
-    const matSand = new THREE.MeshStandardMaterial({ map: TEX.sandAlbedo, normalMap: TEX.sandNormal, roughness: 0.96 });
-    const matLimestone = new THREE.MeshStandardMaterial({ color: 0xEED9B3, roughness: 0.74 });
-    const matLapis = new THREE.MeshStandardMaterial({ color: 0x1B3A6B, roughness: 0.35, metalness: 0.3 });
-    const matTurquoise = new THREE.MeshStandardMaterial({ color: 0x2E8B8B, roughness: 0.28, metalness: 0.35 });
-    const matCream = new THREE.MeshStandardMaterial({ color: 0xF5E6C8, roughness: 0.72 });
-    const matCrimson = new THREE.MeshStandardMaterial({ color: 0x8F2326, roughness: 0.7 });
+    // Astra 3D Studio PBR Material Calibration (Dielectric vs. Bare Conductor separation)
+    const matRoad = new THREE.MeshStandardMaterial({ map: TEX.roadAlbedo, normalMap: TEX.roadNormal, roughnessMap: TEX.roadRough, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.65 });
+    const matCarpet = new THREE.MeshStandardMaterial({ map: TEX.carpetAlbedo, normalMap: TEX.carpetNormal, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.38 });
+    const matColumn = new THREE.MeshStandardMaterial({ map: TEX.colAlbedo, normalMap: TEX.colNormal, roughnessMap: TEX.colRough, roughness: 0.84, metalness: 0.02, envMapIntensity: 0.55 });
+    const matGlazed = new THREE.MeshStandardMaterial({ map: TEX.glazedAlbedo, normalMap: TEX.glazedNormal, roughnessMap: TEX.glazedRough, roughness: 0.26, metalness: 0.14, envMapIntensity: 1.25 }); // Kiln-glazed ceramic enamel
+    const matWall = new THREE.MeshStandardMaterial({ map: TEX.wallAlbedo, normalMap: TEX.wallNormal, roughnessMap: TEX.wallRough, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.52 });
+    const matGold = new THREE.MeshStandardMaterial({ map: TEX.goldAlbedo, normalMap: TEX.goldNormal, roughnessMap: TEX.goldRough, roughness: 0.22, metalness: 0.94, emissive: 0x332200, emissiveIntensity: 0.16, envMapIntensity: 1.55 });
+    const matBronze = new THREE.MeshStandardMaterial({ map: TEX.bronzeAlbedo, normalMap: TEX.bronzeNormal, roughness: 0.36, metalness: 0.84, envMapIntensity: 1.30 });
+    const matIron = new THREE.MeshStandardMaterial({ map: TEX.ironAlbedo, normalMap: TEX.ironNormal, roughnessMap: TEX.ironRough, roughness: 0.30, metalness: 0.88, envMapIntensity: 1.35 });
+    const matCoinFace = new THREE.MeshStandardMaterial({ map: TEX.coinAlbedo, normalMap: TEX.coinNormal, roughness: 0.20, metalness: 0.95, emissive: 0x443000, emissiveIntensity: 0.20, envMapIntensity: 1.50 });
+    const matBanner = new THREE.MeshStandardMaterial({ map: TEX.bannerAlbedo, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide });
+    const matIranFlag = new THREE.MeshStandardMaterial({ map: TEX.iranFlag, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide });
+    const matSand = new THREE.MeshStandardMaterial({ map: TEX.sandAlbedo, normalMap: TEX.sandNormal, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.28 });
+    const matLimestone = new THREE.MeshStandardMaterial({ color: 0xEED9B3, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.55 });
+    const matLapis = new THREE.MeshStandardMaterial({ color: 0x1B3A6B, roughness: 0.28, metalness: 0.12, envMapIntensity: 1.15 });
+    const matTurquoise = new THREE.MeshStandardMaterial({ color: 0x2E8B8B, roughness: 0.25, metalness: 0.14, envMapIntensity: 1.25 });
+    const matCream = new THREE.MeshStandardMaterial({ color: 0xF5E6C8, roughness: 0.80, metalness: 0.0, envMapIntensity: 0.42 });
+    const matCrimson = new THREE.MeshStandardMaterial({ color: 0x8F2326, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.36 });
 
     loadingManager.onProgress = (url, loaded, total) => {
         const pct = Math.min(100, Math.round((loaded / Math.max(1, total)) * 100));
@@ -728,12 +767,21 @@
         const cL = new THREE.Mesh(copeGeo, matGold); cL.position.set(-TRACK_WIDTH / 2 - 0.6, 1.72, 0); seg.add(cL);
         const cR = cL.clone(); cR.position.x = TRACK_WIDTH / 2 + 0.6; seg.add(cR);
 
-        // Stepped Achaemenid battlements (کنگره‌های پلکانی تخت‌جمشید)
+        // Stepped Achaemenid battlements batched via InstancedMesh (10 draw calls -> 1!)
         const merlonGeo = new THREE.BoxGeometry(0.56, 0.56, 0.92);
+        const merlonInst = new THREE.InstancedMesh(merlonGeo, matLimestone, 10);
+        const mDummy = new THREE.Object3D();
+        let mIdx = 0;
         for (let mz = -9; mz <= 9; mz += 4.5) {
-            const mL = new THREE.Mesh(merlonGeo, matLimestone); mL.position.set(-TRACK_WIDTH / 2 - 0.6, 2.08, mz); seg.add(mL);
-            const mR = new THREE.Mesh(merlonGeo, matLimestone); mR.position.set(TRACK_WIDTH / 2 + 0.6, 2.08, mz); seg.add(mR);
+            mDummy.position.set(-TRACK_WIDTH / 2 - 0.6, 2.08, mz);
+            mDummy.updateMatrix();
+            merlonInst.setMatrixAt(mIdx++, mDummy.matrix);
+            mDummy.position.set(TRACK_WIDTH / 2 + 0.6, 2.08, mz);
+            mDummy.updateMatrix();
+            merlonInst.setMatrixAt(mIdx++, mDummy.matrix);
         }
+        merlonInst.instanceMatrix.needsUpdate = true;
+        seg.add(merlonInst);
 
         // Gilded bronze curb trim strips catching sunset light
         const curbGeo = new THREE.BoxGeometry(0.16, 0.08, SEGMENT_LEN);
@@ -784,21 +832,28 @@
         const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), matGold);
         medallion.rotation.x = Math.PI / 2; medallion.position.set(0, 1.42, -0.2); bodyPivot.add(medallion);
 
-        // Turquoise pauldrons with gold rim
-        [-0.36, 0.36].forEach((px) => {
-            const p = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), matTurquoise);
+        // Sculpted double-layer shoulder pauldrons with gold rivets
+        [-0.38, 0.38].forEach((px) => {
+            const p = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), matTurquoise);
             p.position.set(px, 1.62, 0); bodyPivot.add(p);
+            const pTrim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 12), matGold);
+            pTrim.rotation.y = Math.PI / 2; pTrim.position.set(px, 1.61, 0); bodyPivot.add(pTrim);
         });
+        // Gold rosette rim ring on cuirass
+        const chestRing = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 6, 14), matGold);
+        chestRing.position.set(0, 1.42, -0.23); bodyPivot.add(chestRing);
 
         // Gold royal belt
         const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.43, 0.18, 14), matGold);
         belt.position.y = 1.04; bodyPivot.add(belt);
 
-        // Animated trailing royal cape
-        const capeGeo = new THREE.PlaneGeometry(0.68, 1.1, 4, 6);
-        const cape = new THREE.Mesh(capeGeo, new THREE.MeshStandardMaterial({ color: 0x1B3A6B, roughness: 0.78, side: THREE.DoubleSide }));
+        // Double-layered royal cape (lapis exterior with crimson-gold inner lining)
+        const capeGeo = new THREE.PlaneGeometry(0.7, 1.16, 4, 6);
+        const cape = new THREE.Mesh(capeGeo, new THREE.MeshStandardMaterial({ color: 0x1B3A6B, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide }));
         cape.position.set(0, 1.18, 0.34); cape.rotation.x = 0.35;
         bodyPivot.add(cape);
+        const capeTrim = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.09, 0.04), matGold);
+        capeTrim.position.set(0, 1.68, 0.2); bodyPivot.add(capeTrim);
 
         // Head, braided beard & fluted golden crown with turquoise band
         const headGroup = new THREE.Group();
@@ -815,6 +870,8 @@
 
         const gemBand = new THREE.Mesh(new THREE.CylinderGeometry(0.258, 0.258, 0.09, 16), matTurquoise);
         gemBand.position.y = 0.15; headGroup.add(gemBand);
+        const centerGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), matTurquoise);
+        centerGem.position.set(0, 0.16, -0.255); headGroup.add(centerGem);
 
         // Left arm + turquoise/gold bracer
         const armL = new THREE.Group(); armL.position.set(-0.44, 1.56, 0); bodyPivot.add(armL);
@@ -828,8 +885,10 @@
 
         const spearShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 2.5, 8), matBronze);
         spearShaft.rotation.x = Math.PI / 2.25; spearShaft.position.set(0.1, -0.46, -0.22); armR.add(spearShaft);
-        const spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.34, 6), matGold);
+        const spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.36, 6), matGold);
         spearTip.rotation.x = -Math.PI / 2.25; spearTip.position.set(0.1, -0.2, -1.44); armR.add(spearTip);
+        const spearGlint = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.coinGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        spearGlint.scale.set(0.55, 0.55, 1); spearGlint.position.set(0.1, -0.15, -1.56); armR.add(spearGlint);
         const spearPom = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), matGold);
         spearPom.position.set(0.1, -0.74, 1.0); armR.add(spearPom);
 
@@ -899,10 +958,34 @@
             const trim = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.14, carLen + 0.2), matGold);
             trim.position.y = 3.16; car.add(trim);
 
-            // Front locomotive prow, Sasanian crest & glowing headlights
+            // Vaulted brass roof ridge & exhaust chimney
+            const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, carLen + 0.1, 8), matGold);
+            ridge.rotation.x = Math.PI / 2; ridge.position.set(0, 3.55, 0); car.add(ridge);
+
+            // Front locomotive ram prow, winged Sasanian crown crest & projected track reflection decal
             if (c === 0) {
-                const prow = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.35, 0.8), matGold);
-                prow.position.set(0, 1.2, carLen * 0.5 + 0.25); car.add(prow);
+                const prow = new THREE.Mesh(new THREE.ConeGeometry(1.38, 1.4, 4), matBronze);
+                prow.rotation.x = Math.PI / 2; prow.rotation.y = Math.PI / 4;
+                prow.position.set(0, 0.95, carLen * 0.5 + 0.52); car.add(prow);
+
+                // Winged Sasanian royal crest above cab
+                const crestRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.06, 6, 14), matGold);
+                crestRing.position.set(0, 3.86, carLen * 0.42); car.add(crestRing);
+                const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.08), matGold);
+                wingL.position.set(-0.78, 3.88, carLen * 0.42); wingL.rotation.z = 0.22; car.add(wingL);
+                const wingR = wingL.clone(); wingR.position.x = 0.78; wingR.rotation.z = -0.22; car.add(wingR);
+
+                const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.85, 8), matBronze);
+                chimney.position.set(0, 3.85, carLen * 0.15); car.add(chimney);
+
+                // Projected warm headlight reflection pool on the road ahead (zero PointLight cost!)
+                const trackGlow = new THREE.Mesh(
+                    new THREE.PlaneGeometry(2.6, 8.2),
+                    new THREE.MeshBasicMaterial({ map: TEX.headlightGlow, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })
+                );
+                trackGlow.rotation.x = -Math.PI / 2;
+                trackGlow.position.set(0, 0.04, carLen * 0.5 + 4.3);
+                car.add(trackGlow);
 
                 [-0.62, 0.62].forEach((hx) => {
                     const lamp = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -958,10 +1041,12 @@
         const data = { mesh: g, type, lane: laneIdx, hitHalfW: 0.72, hitMinY: 0, hitMaxY: 2.2, hitHalfZ: 0.55, isFire: false, flameSprite: null };
 
         if (type === "column") {
-            const base = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.56, 1.56), matLimestone); base.position.y = 0.28; g.add(base);
-            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 4.6, 16), matColumn);
-            shaft.position.y = 2.86; shaft.castShadow = true; g.add(shaft);
-            const cap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.62, 1.15), matGold); cap.position.y = 5.3; g.add(cap);
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.48, 1.58), matLimestone); base.position.y = 0.24; g.add(base);
+            const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.74, 0.34, 14), matGlazed); bell.position.y = 0.64; g.add(bell);
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.6, 4.4, 16), matColumn);
+            shaft.position.y = 2.95; shaft.castShadow = true; g.add(shaft);
+            const cap = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.58, 1.12), matGold); cap.position.y = 5.35; g.add(cap);
+            const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), matLimestone); rubble.position.set(0.68, 0.14, 0.62); g.add(rubble);
             data.hitHalfW = 0.74; data.hitMaxY = 5.4; data.hitHalfZ = 0.64;
         } else if (type === "firebowl") {
             const t1 = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.22, 1.28), matLimestone); t1.position.y = 0.11; g.add(t1);
@@ -970,7 +1055,9 @@
             const coals = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.58, 0.12, 10), new THREE.MeshBasicMaterial({ color: 0xFF4500 }));
             coals.position.y = 1.0; g.add(coals);
             const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.flame, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-            flame.scale.set(1.65, 1.9, 1); flame.position.y = 1.62; g.add(flame);
+            flame.scale.set(1.75, 2.0, 1); flame.position.y = 1.62; g.add(flame);
+            const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1), new THREE.MeshBasicMaterial({ map: TEX.headlightGlow, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }));
+            groundPool.rotation.x = -Math.PI / 2; groundPool.position.y = 0.04; g.add(groundPool);
             data.hitHalfW = 0.68; data.hitMaxY = 1.04; data.hitHalfZ = 0.56;
             data.isFire = true; data.flameSprite = flame;
         } else if (type === "shield") {
@@ -987,6 +1074,10 @@
             const beam = new THREE.Mesh(new THREE.BoxGeometry(2.48, 1.65, 0.76), matGlazed);
             beam.position.set(0, 2.32, 0); beam.castShadow = true; g.add(beam);
             const trim = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.18, 0.84), matGold); trim.position.set(0, 1.48, 0); g.add(trim);
+            const safeStrip = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.2), new THREE.MeshBasicMaterial({ color: 0x4FD1C5, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
+            safeStrip.rotation.x = -Math.PI / 2; safeStrip.position.y = 0.04; g.add(safeStrip);
+            const archLantern = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.headlightGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+            archLantern.scale.set(1.1, 1.1, 1); archLantern.position.set(0, 1.22, 0.42); g.add(archLantern);
             data.hitHalfW = 0.88; data.hitMinY = 1.28; data.hitMaxY = 3.35; data.hitHalfZ = 0.44;
         }
 
@@ -1017,34 +1108,81 @@
         activePowerups.push({ mesh: g, core, ring, type, phase: Math.random() * Math.PI * 2 });
     }
 
-    // Particles
+    // Astra 3D Studio Zero-Allocation Object Pools (no runtime GC or shader recompiles!)
     const shockRings = [];
     const ringGeo = new THREE.TorusGeometry(0.35, 0.055, 6, 20);
-    function spawnShockRing(pos, colorHex = 0xFFE57F) {
-        const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
-        m.position.copy(pos);
+    const RING_POOL_SIZE = 10;
+    for (let i = 0; i < RING_POOL_SIZE; i++) {
+        const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xFFE57F, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }));
         m.rotation.x = Math.PI / 2;
+        m.visible = false;
         scene.add(m);
-        shockRings.push({ mesh: m, life: 0.36, maxLife: 0.36 });
+        shockRings.push({ mesh: m, life: 0, maxLife: 0.36, active: false });
     }
+    let ringCursor = 0;
+    function spawnShockRing(pos, colorHex = 0xFFE57F) {
+        const slot = shockRings[ringCursor];
+        ringCursor = (ringCursor + 1) % RING_POOL_SIZE;
+        slot.mesh.position.copy(pos);
+        slot.mesh.scale.setScalar(1.0);
+        slot.mesh.material.color.setHex(colorHex);
+        slot.mesh.material.opacity = 0.95;
+        slot.mesh.visible = true;
+        slot.life = 0.36;
+        slot.maxLife = 0.36;
+        slot.active = true;
+    }
+
     const dustGeo = new THREE.SphereGeometry(0.14, 6, 6);
+    const DUST_POOL_SIZE = 24;
+    for (let i = 0; i < DUST_POOL_SIZE; i++) {
+        const m = new THREE.Mesh(dustGeo, new THREE.MeshBasicMaterial({ color: 0xE6C89A, transparent: true, opacity: 0.0 }));
+        m.visible = false;
+        scene.add(m);
+        dustParticles.push({ mesh: m, life: 0, maxLife: 0.38, vy: 0.7, vx: 0, active: false });
+    }
+    let dustCursor = 0;
     function spawnDust(count = 1) {
         for (let i = 0; i < count; i++) {
-            const m = new THREE.Mesh(dustGeo, new THREE.MeshBasicMaterial({ color: 0xE6C89A, transparent: true, opacity: 0.58 }));
-            m.position.set(playerX + (Math.random() - 0.5) * 0.55, 0.14, 0.3);
-            scene.add(m);
-            dustParticles.push({ mesh: m, life: 0.38, maxLife: 0.38, vy: 0.7, vx: (Math.random() - 0.5) * 0.8 });
+            const slot = dustParticles[dustCursor];
+            dustCursor = (dustCursor + 1) % DUST_POOL_SIZE;
+            slot.mesh.position.set(playerX + (Math.random() - 0.5) * 0.55, 0.14, 0.3);
+            slot.mesh.scale.setScalar(1.0);
+            slot.mesh.material.opacity = 0.58;
+            slot.mesh.visible = true;
+            slot.life = 0.38;
+            slot.maxLife = 0.38;
+            slot.vy = 0.7;
+            slot.vx = (Math.random() - 0.5) * 0.8;
+            slot.active = true;
         }
     }
 
+    const burstGeo = new THREE.OctahedronGeometry(0.11, 0);
+    const BURST_POOL_SIZE = 48;
+    for (let i = 0; i < BURST_POOL_SIZE; i++) {
+        const m = new THREE.Mesh(burstGeo, new THREE.MeshBasicMaterial({ color: 0xFFE57F, transparent: true, opacity: 0.0 }));
+        m.visible = false;
+        scene.add(m);
+        particleBursts.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.42, active: false });
+    }
+    let burstCursor = 0;
     function spawnBurst(pos, colorHex = 0xFFE57F, count = 10) {
         for (let i = 0; i < count; i++) {
-            const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 }));
-            m.position.copy(pos);
+            const slot = particleBursts[burstCursor];
+            burstCursor = (burstCursor + 1) % BURST_POOL_SIZE;
+            slot.mesh.position.copy(pos);
+            slot.mesh.material.color.setHex(colorHex);
+            slot.mesh.material.opacity = 1.0;
+            slot.mesh.visible = true;
             const ang = (i / count) * Math.PI * 2;
             const spd = 3.0 + Math.random() * 2.5;
-            scene.add(m);
-            particleBursts.push({ mesh: m, vx: Math.cos(ang) * spd, vy: 2.2 + Math.random() * 2.6, vz: Math.sin(ang) * spd, life: 0.42, maxLife: 0.42 });
+            slot.vx = Math.cos(ang) * spd;
+            slot.vy = 2.2 + Math.random() * 2.6;
+            slot.vz = Math.sin(ang) * spd;
+            slot.life = 0.42;
+            slot.maxLife = 0.42;
+            slot.active = true;
         }
     }
 
@@ -1182,9 +1320,9 @@
         activeTrains.forEach((t) => scene.remove(t.mesh)); activeTrains = [];
         activeCoins.forEach((c) => scene.remove(c.mesh)); activeCoins = [];
         activePowerups.forEach((p) => scene.remove(p.mesh)); activePowerups = [];
-        particleBursts.forEach((p) => scene.remove(p.mesh)); particleBursts = [];
-        dustParticles.forEach((d) => scene.remove(d.mesh)); dustParticles = [];
-        shockRings.forEach((r) => scene.remove(r.mesh)); shockRings.length = 0;
+        for (let i = 0; i < particleBursts.length; i++) { particleBursts[i].active = false; particleBursts[i].life = 0; particleBursts[i].mesh.visible = false; }
+        for (let i = 0; i < dustParticles.length; i++) { dustParticles[i].active = false; dustParticles[i].life = 0; dustParticles[i].mesh.visible = false; }
+        for (let i = 0; i < shockRings.length; i++) { shockRings[i].active = false; shockRings[i].life = 0; shockRings[i].mesh.visible = false; }
     }
 
     function updateStartBanner() {
@@ -1356,10 +1494,12 @@
         if (state !== "paused") timeElapsed += dt;
         if (cloudMesh && state !== "paused") cloudMesh.rotation.y += dt * 0.007;
 
-        // Throttled vertex wave animations for flags & hero cape
+        // Throttled + distance-culled vertex wave animations (Astra realtime.md hysteresis)
         if (state !== "paused" && (frameCount & 1) === 0) {
             for (let b = 0; b < animatedFlags.length; b++) {
                 const fl = animatedFlags[b];
+                const wz = fl.mesh.parent ? (fl.mesh.parent.position.z + fl.mesh.position.z) : fl.mesh.position.z;
+                if (wz < -92 || wz > 18) continue;
                 const pos = fl.mesh.geometry.attributes.position, arr = pos.array, base = fl.basePos;
                 for (let i = 0; i < arr.length; i += 3) {
                     const y = base[i + 1];
@@ -1415,8 +1555,8 @@
                 distance += activeSpeed * dt;
                 score += activeSpeed * dt * 0.72 * scoreMult;
 
-                playerX += (LANES[targetLane] - playerX) * Math.min(1, dt * 20);
-                laneBank += (0 - laneBank) * Math.min(1, dt * 11);
+                playerX += (LANES[targetLane] - playerX) * (1 - Math.exp(-20 * dt));
+                laneBank += (0 - laneBank) * (1 - Math.exp(-11 * dt));
 
                 if (isJumping) {
                     playerY += playerVelY * dt;
@@ -1452,7 +1592,7 @@
                     nextWaveSpacing = Math.max(diff.waveMin, diff.waveBase - speed * 0.14 + (Math.random() - 0.5) * 3.5);
                     spawnWave();
                 }
-                updateHud();
+                if ((frameCount & 3) === 0) updateHud();
             } else {
                 crashTimer -= rawDt;
                 player.bodyPivot.rotation.x = Math.min(1.45, player.bodyPivot.rotation.x + dt * 6);
@@ -1552,32 +1692,57 @@
             }
         }
 
-        // Dust & bursts
-        for (let i = dustParticles.length - 1; i >= 0; i--) {
-            const d = dustParticles[i]; d.life -= rawDt;
-            if (d.life <= 0) { scene.remove(d.mesh); d.mesh.material.dispose(); dustParticles.splice(i, 1); }
-            else { d.mesh.position.y += d.vy * rawDt; d.mesh.position.x += d.vx * rawDt; d.mesh.position.z += speed * 0.28 * rawDt; d.mesh.material.opacity = (d.life / d.maxLife) * 0.52; d.mesh.scale.multiplyScalar(1 + rawDt * 1.4); }
+        // Pooled Dust, Shock Rings & Particle Bursts (0 alloc, 0 dispose in hot loop!)
+        for (let i = 0; i < dustParticles.length; i++) {
+            const d = dustParticles[i];
+            if (!d.active) continue;
+            d.life -= rawDt;
+            if (d.life <= 0) { d.active = false; d.mesh.visible = false; }
+            else {
+                d.mesh.position.y += d.vy * rawDt;
+                d.mesh.position.x += d.vx * rawDt;
+                d.mesh.position.z += speed * 0.28 * rawDt;
+                d.mesh.material.opacity = (d.life / d.maxLife) * 0.52;
+                d.mesh.scale.multiplyScalar(1 + rawDt * 1.4);
+            }
         }
-        for (let i = shockRings.length - 1; i >= 0; i--) {
-            const sr = shockRings[i]; sr.life -= rawDt;
-            if (sr.life <= 0) { scene.remove(sr.mesh); sr.mesh.material.dispose(); shockRings.splice(i, 1); }
+        for (let i = 0; i < shockRings.length; i++) {
+            const sr = shockRings[i];
+            if (!sr.active) continue;
+            sr.life -= rawDt;
+            if (sr.life <= 0) { sr.active = false; sr.mesh.visible = false; }
             else {
                 const t = sr.life / sr.maxLife;
                 sr.mesh.scale.setScalar(1.0 + (1.0 - t) * 3.4);
                 sr.mesh.material.opacity = t;
             }
         }
-        for (let i = particleBursts.length - 1; i >= 0; i--) {
-            const p = particleBursts[i]; p.life -= rawDt;
-            if (p.life <= 0) { scene.remove(p.mesh); p.mesh.material.dispose(); particleBursts.splice(i, 1); }
-            else { p.mesh.position.x += p.vx * rawDt; p.mesh.position.y += p.vy * rawDt; p.mesh.position.z += p.vz * rawDt; p.vy -= 10.2 * rawDt; p.mesh.material.opacity = p.life / p.maxLife; }
+        for (let i = 0; i < particleBursts.length; i++) {
+            const p = particleBursts[i];
+            if (!p.active) continue;
+            p.life -= rawDt;
+            if (p.life <= 0) { p.active = false; p.mesh.visible = false; }
+            else {
+                p.mesh.position.x += p.vx * rawDt;
+                p.mesh.position.y += p.vy * rawDt;
+                p.mesh.position.z += p.vz * rawDt;
+                p.vy -= 10.2 * rawDt;
+                p.mesh.material.opacity = p.life / p.maxLife;
+            }
         }
 
+        // Astra motion.md exponential smoothing + lazy projection update
+        const expAlpha = (k) => 1 - Math.exp(-k * rawDt);
         const targetFov = 63 + Math.max(0, (speed - diff.baseSpeed) * 0.34);
-        camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 4.2); camera.updateProjectionMatrix();
-        shakePower = Math.max(0, shakePower - rawDt * 2.0);
-        camera.position.x += (playerX * 0.56 + (Math.random() - 0.5) * shakePower - camera.position.x) * Math.min(1, rawDt * 6.5);
-        camera.position.y += (4.9 + playerY * 0.24 + cameraDip + (Math.random() - 0.5) * shakePower - camera.position.y) * Math.min(1, rawDt * 6.5);
+        const nextFov = camera.fov + (targetFov - camera.fov) * expAlpha(4.5);
+        if (Math.abs(nextFov - camera.fov) > 0.02) {
+            camera.fov = nextFov;
+            camera.updateProjectionMatrix();
+        }
+        shakePower = Math.max(0, shakePower - rawDt * 2.1);
+        const camAlpha = expAlpha(7.0);
+        camera.position.x += (playerX * 0.50 + (Math.random() - 0.5) * shakePower - camera.position.x) * camAlpha;
+        camera.position.y += (4.85 + playerY * 0.24 + cameraDip + (Math.random() - 0.5) * shakePower - camera.position.y) * camAlpha;
         camera.position.z = 9.7;
         camera.lookAt(playerX * 0.26, 2.0 + playerY * 0.14, -18);
 
