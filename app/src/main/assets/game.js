@@ -19,6 +19,7 @@
     let dynamicDprScale = 1.0;
     let govTimer = 0;
     let govFrames = 0;
+    let thermalTimer = 0;
 
     const DIFFICULTY_PRESETS = {
         easy: { label: "راحت", baseSpeed: 26, topSpeed: 48, ramp: 0.40, trainChance: 0.24, scoreMult: 1.0, waveMin: 24.5, waveBase: 32.0 },
@@ -522,9 +523,9 @@
         }
         if (!introVoiceDoneFlag) {
             triggerIntroVoice();
-            introTimer = setTimeout(finishIntro, 6500);
+            introTimer = setTimeout(finishIntro, 2850);
         } else {
-            introTimer = setTimeout(finishIntro, 800);
+            introTimer = setTimeout(finishIntro, 600);
         }
     };
 
@@ -727,6 +728,18 @@
         const cL = new THREE.Mesh(copeGeo, matGold); cL.position.set(-TRACK_WIDTH / 2 - 0.6, 1.72, 0); seg.add(cL);
         const cR = cL.clone(); cR.position.x = TRACK_WIDTH / 2 + 0.6; seg.add(cR);
 
+        // Stepped Achaemenid battlements (کنگره‌های پلکانی تخت‌جمشید)
+        const merlonGeo = new THREE.BoxGeometry(0.56, 0.56, 0.92);
+        for (let mz = -9; mz <= 9; mz += 4.5) {
+            const mL = new THREE.Mesh(merlonGeo, matLimestone); mL.position.set(-TRACK_WIDTH / 2 - 0.6, 2.08, mz); seg.add(mL);
+            const mR = new THREE.Mesh(merlonGeo, matLimestone); mR.position.set(TRACK_WIDTH / 2 + 0.6, 2.08, mz); seg.add(mR);
+        }
+
+        // Gilded bronze curb trim strips catching sunset light
+        const curbGeo = new THREE.BoxGeometry(0.16, 0.08, SEGMENT_LEN);
+        const cbL = new THREE.Mesh(curbGeo, matGold); cbL.position.set(-TRACK_WIDTH / 2 + 0.08, 0.04, 0); seg.add(cbL);
+        const cbR = cbL.clone(); cbR.position.x = TRACK_WIDTH / 2 - 0.08; seg.add(cbR);
+
         // Apadana colonnades + fluttering Iranian banners
         [-6.5, 6.5].forEach((cz) => {
             const colL = createSculptedColumn(); colL.position.set(-7.1, 0, cz); seg.add(colL);
@@ -875,6 +888,14 @@
             const roof = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.34, carLen + 0.15), matCrimson);
             roof.position.y = 3.36; car.add(roof);
 
+            // Glowing stained-amber arched side windows (zero PointLight cost!)
+            const winMat = new THREE.MeshBasicMaterial({ color: 0xFFC25C });
+            for (let wz = -carLen * 0.3; wz <= carLen * 0.31; wz += carLen * 0.3) {
+                const wL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.92), winMat);
+                wL.position.set(-1.1, 2.15, wz); car.add(wL);
+                const wR = wL.clone(); wR.position.x = 1.1; car.add(wR);
+            }
+
             const trim = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.14, carLen + 0.2), matGold);
             trim.position.y = 3.16; car.add(trim);
 
@@ -997,6 +1018,15 @@
     }
 
     // Particles
+    const shockRings = [];
+    const ringGeo = new THREE.TorusGeometry(0.35, 0.055, 6, 20);
+    function spawnShockRing(pos, colorHex = 0xFFE57F) {
+        const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+        m.position.copy(pos);
+        m.rotation.x = Math.PI / 2;
+        scene.add(m);
+        shockRings.push({ mesh: m, life: 0.36, maxLife: 0.36 });
+    }
     const dustGeo = new THREE.SphereGeometry(0.14, 6, 6);
     function spawnDust(count = 1) {
         for (let i = 0; i < count; i++) {
@@ -1154,6 +1184,7 @@
         activePowerups.forEach((p) => scene.remove(p.mesh)); activePowerups = [];
         particleBursts.forEach((p) => scene.remove(p.mesh)); particleBursts = [];
         dustParticles.forEach((d) => scene.remove(d.mesh)); dustParticles = [];
+        shockRings.forEach((r) => scene.remove(r.mesh)); shockRings.length = 0;
     }
 
     function updateStartBanner() {
@@ -1284,6 +1315,22 @@
             else if (debugMode === 2) fpsBadgeEl.textContent = `${fpsValue}F | ${renderer.info.render.calls}DC`;
         }
 
+        // Lightweight thermal-aware check (at most once every 12 seconds on API >= 30)
+        if (state === "playing" && bridge && typeof bridge.getThermalHeadroom === "function") {
+            thermalTimer += rawDt;
+            if (thermalTimer >= 12.0) {
+                thermalTimer = 0;
+                try {
+                    const th = bridge.getThermalHeadroom();
+                    if (th > 0.88 && dynamicDprScale > 0.72) {
+                        dynamicDprScale = Math.max(0.72, dynamicDprScale - 0.12);
+                        const baseDpr = Math.min(window.devicePixelRatio || 1, QUALITY_PRESETS[currentQuality].maxDpr);
+                        renderer.setPixelRatio(Math.max(0.65, baseDpr * dynamicDprScale));
+                        renderer.setSize(window.innerWidth, window.innerHeight, false);
+                    }
+                } catch (_) {}
+            }
+        }
         // Adaptive Dynamic Resolution Scaling (Locked 60 FPS Governor)
         if (state === "playing") {
             govFrames++; govTimer += rawDt;
@@ -1480,6 +1527,7 @@
                     score += 18 * diff.scoreMult * (doubleTimer > 0 ? 2 : 1);
                     playSfx("coin", 0.65, Math.min(1.45, 0.96 + comboCount * 0.035));
                     spawnBurst(c.mesh.position, 0xFFE57F, 7);
+                    spawnShockRing(c.mesh.position, 0xFFE57F);
                     scene.remove(c.mesh); activeCoins.splice(i, 1); continue;
                 }
                 if (c.mesh.position.z > 15) { scene.remove(c.mesh); activeCoins.splice(i, 1); }
@@ -1496,6 +1544,7 @@
                     else if (p.type === "shield") shieldTimer = POWERUP_DURATIONS.shield;
                     else if (p.type === "double") doubleTimer = POWERUP_DURATIONS.double;
                     spawnBurst(p.mesh.position, p.type === "shield" ? 0x4FD1C5 : 0xFFE066, 14);
+                    spawnShockRing(p.mesh.position, p.type === "shield" ? 0x4FD1C5 : 0xFFE066);
                     playSfx("powerup", 0.8);
                     scene.remove(p.mesh); activePowerups.splice(i, 1); continue;
                 }
@@ -1508,6 +1557,15 @@
             const d = dustParticles[i]; d.life -= rawDt;
             if (d.life <= 0) { scene.remove(d.mesh); d.mesh.material.dispose(); dustParticles.splice(i, 1); }
             else { d.mesh.position.y += d.vy * rawDt; d.mesh.position.x += d.vx * rawDt; d.mesh.position.z += speed * 0.28 * rawDt; d.mesh.material.opacity = (d.life / d.maxLife) * 0.52; d.mesh.scale.multiplyScalar(1 + rawDt * 1.4); }
+        }
+        for (let i = shockRings.length - 1; i >= 0; i--) {
+            const sr = shockRings[i]; sr.life -= rawDt;
+            if (sr.life <= 0) { scene.remove(sr.mesh); sr.mesh.material.dispose(); shockRings.splice(i, 1); }
+            else {
+                const t = sr.life / sr.maxLife;
+                sr.mesh.scale.setScalar(1.0 + (1.0 - t) * 3.4);
+                sr.mesh.material.opacity = t;
+            }
         }
         for (let i = particleBursts.length - 1; i >= 0; i--) {
             const p = particleBursts[i]; p.life -= rawDt;

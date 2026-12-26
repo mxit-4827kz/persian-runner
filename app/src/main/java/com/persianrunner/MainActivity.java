@@ -2,12 +2,14 @@ package com.persianrunner;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -25,12 +27,13 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "persian_runner_prefs";
     private static final String KEY_BEST_SCORE = "best_score";
     private static final String KEY_TOTAL_COINS = "total_coins";
-    private static final String KEY_QUALITY = "quality_preset_v4";
+    private static final String KEY_QUALITY = "quality_preset_v5";
 
     private WebView webView;
     private SharedPreferences prefs;
+    private PowerManager powerManager;
     private MediaPlayer introPlayer;
-    private boolean introVoiceFinished = false;
+    private boolean introAudioFinished = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -38,6 +41,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
 
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -98,13 +102,13 @@ public class MainActivity extends Activity {
 
         if (savedInstanceState == null) {
             webView.loadUrl("file:///android_asset/index.html");
-            playNativeIntroVoice();
+            playInstrumentalIntro();
         } else {
             webView.restoreState(savedInstanceState);
         }
     }
 
-    private void playNativeIntroVoice() {
+    private void playInstrumentalIntro() {
         runOnUiThread(() -> {
             if (introPlayer != null) {
                 try {
@@ -113,35 +117,35 @@ public class MainActivity extends Activity {
                 } catch (Throwable ignored) {}
                 introPlayer = null;
             }
-            introVoiceFinished = false;
+            introAudioFinished = false;
             try {
                 introPlayer = MediaPlayer.create(this, R.raw.intro_voice);
                 if (introPlayer == null) {
-                    notifyIntroVoiceComplete();
+                    notifyIntroComplete();
                     return;
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     introPlayer.setAudioAttributes(
                             new AudioAttributes.Builder()
                                     .setUsage(AudioAttributes.USAGE_GAME)
-                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                                     .build()
                     );
                 }
-                introPlayer.setVolume(1.0f, 1.0f);
+                introPlayer.setVolume(0.75f, 0.75f);
                 introPlayer.setOnCompletionListener(mp -> {
                     releaseIntroPlayer();
-                    notifyIntroVoiceComplete();
+                    notifyIntroComplete();
                 });
                 introPlayer.setOnErrorListener((mp, what, extra) -> {
                     releaseIntroPlayer();
-                    notifyIntroVoiceComplete();
+                    notifyIntroComplete();
                     return true;
                 });
                 introPlayer.start();
             } catch (Throwable ignored) {
                 releaseIntroPlayer();
-                notifyIntroVoiceComplete();
+                notifyIntroComplete();
             }
         });
     }
@@ -156,8 +160,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void notifyIntroVoiceComplete() {
-        introVoiceFinished = true;
+    private void notifyIntroComplete() {
+        introAudioFinished = true;
         runOnUiThread(() -> {
             if (webView != null) {
                 webView.evaluateJavascript("if (window.onIntroVoiceComplete) window.onIntroVoiceComplete();", null);
@@ -217,7 +221,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyImmersiveMode();
-        if (introPlayer != null && !introVoiceFinished) {
+        if (introPlayer != null && !introAudioFinished) {
             try { introPlayer.start(); } catch (Throwable ignored) {}
         }
         if (webView != null) {
@@ -302,20 +306,30 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void playIntroVoice() {
-            playNativeIntroVoice();
+            playInstrumentalIntro();
         }
 
         @JavascriptInterface
         public void stopIntroVoice() {
             runOnUiThread(() -> {
                 releaseIntroPlayer();
-                introVoiceFinished = true;
+                introAudioFinished = true;
             });
         }
 
         @JavascriptInterface
         public boolean isIntroVoiceFinished() {
-            return introVoiceFinished;
+            return introAudioFinished;
+        }
+
+        @JavascriptInterface
+        public float getThermalHeadroom() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && powerManager != null) {
+                try {
+                    return powerManager.getThermalHeadroom(0);
+                } catch (Throwable ignored) {}
+            }
+            return -1.0f;
         }
     }
 }
